@@ -1,0 +1,65 @@
+{
+  "doctype": "DocType",
+  "name": "Salary Slip JE Settings",
+  "module": "Payroll Custom",
+  "custom": 0,
+  "is_single": 1,
+  "issingle": 1,
+  "track_changes": 1,
+  "fields": [
+    {
+      "fieldname": "company_rules_section",
+      "fieldtype": "Section Break",
+      "label": "Company Rules"
+    },
+    {
+      "fieldname": "company_rules",
+      "fieldtype": "Table",
+      "label": "Company Rules",
+      "options": "Salary Slip JE Company Rule"
+    },
+    {
+      "fieldname": "options_section",
+      "fieldtype": "Section Break",
+      "label": "Options"
+    },
+    {
+      "fieldname": "party_on_expense_lines",
+      "fieldtype": "Check",
+      "label": "Party on Expense Lines",
+      "default": "1"
+    },
+    {
+      "fieldname": "auto_submit",
+      "fieldtype": "Check",
+      "label": "Auto Submit Journal Entry",
+      "default": "1"
+    },
+    {
+      "fieldname": "notes_section",
+      "fieldtype": "Section Break",
+      "label": "Notes"
+    },
+    {
+      "fieldname": "notes",
+      "fieldtype": "Small Text",
+      "label": "Notes",
+      "read_only": 1,
+      "default": "When enabled for a company, the system creates a separate Journal Entry for each Salary Slip on submit. Expense accounts are taken from Salary Component Accounts. Credit account is taken from the company rule override if set; otherwise it uses the Payroll Payable Account from ERPNext configuration. Payroll Entry accrual JE is skipped to avoid duplicate postings."
+    }
+  ],
+  "permissions": [
+    {
+      "role": "System Manager",
+      "read": 1,
+      "write": 1,
+      "create": 1,
+      "delete": 1,
+      "report": 1,
+      "export": 1,
+      "print": 1,
+      "email": 1,
+      "share": 1
+    }
+  ]
+}

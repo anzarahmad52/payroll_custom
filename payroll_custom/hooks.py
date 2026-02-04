@@ -8,7 +8,7 @@ app_license = "mit"
 # Apps
 # ------------------
 
-# required_apps = []
+# required_apps = [
 
 # Each item in the list will be shown as an app in the apps page
 # add_to_apps_screen = [
@@ -127,6 +127,13 @@ app_license = "mit"
 
 # DocType Class
 # ---------------
+
+override_doctype_class = {
+    "Payroll Entry": "payroll_custom.payroll.override_payroll_entry.CustomPayrollEntry"
+}
+# override_doctype_class = {
+#     "Payroll Entry": "payroll_custom.payroll_custom.payroll_custom.payroll.override_payroll_entry.CustomPayrollEntry"
+# }
 # Override standard doctype classes
 
 # override_doctype_class = {
@@ -138,6 +145,13 @@ app_license = "mit"
 # Hook on document methods and events
 
 # doc_events = {
+doc_events = {
+    "Salary Slip": {
+        "on_submit": "payroll_custom.payroll.slip_je.create_salary_slip_journal_entry",
+        "on_cancel": "payroll_custom.payroll.slip_je.cancel_salary_slip_journal_entry",
+    }
+}
+
 # 	"*": {
 # 		"on_update": "method",
 # 		"on_cancel": "method",
