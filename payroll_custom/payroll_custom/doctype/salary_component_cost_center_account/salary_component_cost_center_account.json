@@ -1,0 +1,47 @@
+{
+ "doctype": "DocType",
+ "name": "Salary Component Cost Center Account",
+ "module": "Payroll Custom",
+ "custom": 0,
+ "istable": 0,
+ "track_changes": 1,
+ "fields": [
+  {
+   "fieldname": "salary_component",
+   "label": "Salary Component",
+   "fieldtype": "Link",
+   "options": "Salary Component",
+   "reqd": 1
+  },
+  {
+   "fieldname": "company",
+   "label": "Company",
+   "fieldtype": "Link",
+   "options": "Company",
+   "reqd": 1
+  },
+  {
+   "fieldname": "cost_center",
+   "label": "Cost Center",
+   "fieldtype": "Link",
+   "options": "Cost Center",
+   "reqd": 1
+  },
+  {
+   "fieldname": "account",
+   "label": "Account",
+   "fieldtype": "Link",
+   "options": "Account",
+   "reqd": 1
+  }
+ ],
+ "permissions": [
+  {
+   "role": "System Manager",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "delete": 1
+  }
+ ]
+}

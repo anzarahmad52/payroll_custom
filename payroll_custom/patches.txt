@@ -4,3 +4,4 @@
 
 [post_model_sync]
 # Patches added in this section will be executed after doctypes are migrated
+payroll_custom.patches.add_payroll_entry_voucher_type
