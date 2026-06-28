@@ -1,0 +1,77 @@
+{
+"actions": [],
+"creation": "2026-06-22 00:00:00.000000",
+"doctype": "DocType",
+"editable_grid": 1,
+"engine": "InnoDB",
+"field_order": [
+"accrual_type",
+"formula",
+"expense_account",
+"liability_account",
+"journal_entry_remark",
+"is_active",
+"remarks"
+],
+"fields": [
+{
+"fieldname": "accrual_type",
+"fieldtype": "Select",
+"in_list_view": 1,
+"label": "Accrual Type",
+"options": "\nEOS\nVacation\nTicket\nIqama\nMedical Insurance\nOther",
+"reqd": 1
+},
+{
+"fieldname": "formula",
+"fieldtype": "Link",
+"in_list_view": 1,
+"label": "Accrual Formula",
+"options": "Accrual Formula",
+"reqd": 1
+},
+{
+"fieldname": "expense_account",
+"fieldtype": "Link",
+"label": "Expense Account",
+"options": "Account",
+"reqd": 1
+},
+{
+"fieldname": "liability_account",
+"fieldtype": "Link",
+"label": "Liability Account",
+"options": "Account",
+"reqd": 1
+},
+{
+"fieldname": "journal_entry_remark",
+"fieldtype": "Data",
+"label": "Journal Entry Remark"
+},
+{
+"default": "1",
+"fieldname": "is_active",
+"fieldtype": "Check",
+"label": "Is Active"
+},
+{
+"fieldname": "remarks",
+"fieldtype": "Small Text",
+"label": "Remarks"
+}
+],
+"grid_page_length": 20,
+"istable": 1,
+"links": [],
+"modified": "2026-06-22 00:00:00.000000",
+"modified_by": "Administrator",
+"module": "Payroll Custom",
+"name": "Accrual Component",
+"owner": "Administrator",
+"permissions": [],
+"sort_field": "idx",
+"sort_order": "ASC",
+"states": [],
+"track_changes": 1
+}

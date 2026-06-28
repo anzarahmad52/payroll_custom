@@ -1,0 +1,144 @@
+{
+ "actions": [],
+ "creation": "2026-06-24 12:00:00.000000",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "enable_eosb_processing",
+  "auto_create_journal_entry",
+  "auto_submit_journal_entry",
+  "section_break_policy",
+  "eos_basis",
+  "apply_resignation_rules",
+  "column_break_policy",
+  "service_days_per_month",
+  "section_break_accounts",
+  "eos_expense_account",
+  "eos_liability_account",
+  "column_break_accounts",
+  "journal_entry_remark",
+  "section_break_calculation",
+  "eosb_salary_components"
+ ],
+ "fields": [
+  {
+   "default": "1",
+   "fieldname": "enable_eosb_processing",
+   "fieldtype": "Check",
+   "label": "Enable EOSB Processing"
+  },
+  {
+   "default": "1",
+   "fieldname": "auto_create_journal_entry",
+   "fieldtype": "Check",
+   "label": "Auto Create Journal Entry"
+  },
+  {
+   "default": "1",
+   "fieldname": "auto_submit_journal_entry",
+   "fieldtype": "Check",
+   "label": "Auto Submit Journal Entry"
+  },
+  {
+   "fieldname": "section_break_policy",
+   "fieldtype": "Section Break",
+   "label": "EOS Policy"
+  },
+  {
+   "default": "Basic + Housing + Transport",
+   "fieldname": "eos_basis",
+   "fieldtype": "Select",
+   "label": "EOS Basis",
+   "options": "Basic Salary\nBasic + Housing + Transport",
+   "reqd": 1
+  },
+  {
+   "default": "1",
+   "fieldname": "apply_resignation_rules",
+   "fieldtype": "Check",
+   "label": "Apply KSA Resignation Rules"
+  },
+  {
+   "fieldname": "column_break_policy",
+   "fieldtype": "Column Break"
+  },
+  {
+   "default": "30",
+   "fieldname": "service_days_per_month",
+   "fieldtype": "Int",
+   "label": "Service Days Per Month",
+   "reqd": 1
+  },
+  {
+   "fieldname": "section_break_accounts",
+   "fieldtype": "Section Break",
+   "label": "Accounting"
+  },
+  {
+   "fieldname": "eos_expense_account",
+   "fieldtype": "Link",
+   "label": "EOS Expense Account",
+   "options": "Account"
+  },
+  {
+   "fieldname": "eos_liability_account",
+   "fieldtype": "Link",
+   "label": "EOS Liability Account",
+   "options": "Account"
+  },
+  {
+   "fieldname": "column_break_accounts",
+   "fieldtype": "Column Break"
+  },
+  {
+   "default": "EOSB Settlement - {employee}",
+   "fieldname": "journal_entry_remark",
+   "fieldtype": "Data",
+   "label": "Journal Entry Remark"
+  },
+  {
+   "fieldname": "section_break_calculation",
+   "fieldtype": "Section Break",
+   "label": "Calculation Options"
+  },
+  {
+ "fieldname": "eosb_salary_components",
+ "fieldtype": "Table",
+ "label": "EOSB Salary Components",
+ "options": "EOSB Salary Component",
+ "reqd": 1
+}
+ ],
+ "grid_page_length": 50,
+ "index_web_pages_for_search": 1,
+ "issingle": 1,
+ "links": [],
+ "modified": "2026-06-24 12:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Payroll Custom",
+ "name": "EOSB Settings",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "create": 1,
+   "delete": 1,
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "System Manager",
+   "share": 1,
+   "write": 1
+  },
+  {
+   "read": 1,
+   "write": 1,
+   "role": "HR Manager"
+  }
+ ],
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "states": [],
+ "track_changes": 1
+}

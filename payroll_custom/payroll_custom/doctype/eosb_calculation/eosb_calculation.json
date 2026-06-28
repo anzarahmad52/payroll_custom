@@ -1,0 +1,277 @@
+{
+ "actions": [],
+ "allow_rename": 1,
+ "creation": "2026-06-24 10:00:00.000000",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "employee",
+  "employee_separation",
+  "employee_name",
+  "company",
+  "section_break_service",
+  "date_of_joining",
+  "relieving_date",
+  "service_years",
+  "service_months",
+  "service_days",
+  "column_break_service",
+  "termination_type",
+  "reason_for_termination",
+  "labor_law_article",
+  "eosb_entitlement_percentage",
+  "section_break_salary",
+  "last_salary_slip",
+  "service_period_text",
+  "column_break_salary",
+  "eos_salary",
+  "gross_eos_amount",
+  "final_eos_amount",
+  "eos_formula_details",
+  "section_break_accounting",
+  "accrued_eos_balance",
+  "adjustment_amount",
+  "settlement_amount",
+  "column_break_accounting",
+  "journal_entry",
+  "workflow_status",
+  "section_break_remarks",
+  "remarks"
+ ],
+ "fields": [
+  {
+   "fieldname": "employee",
+   "fieldtype": "Link",
+   "label": "Employee",
+   "options": "Employee",
+   "reqd": 1
+  },
+  {
+ "fieldname": "employee_separation",
+ "fieldtype": "Link",
+ "label": "Employee Separation",
+ "options": "Employee Separation",
+ "read_only": 1
+},
+  {
+   "fetch_from": "employee.employee_name",
+   "fieldname": "employee_name",
+   "fieldtype": "Data",
+   "label": "Employee Name",
+   "read_only": 1
+  },
+  {
+   "fetch_from": "employee.company",
+   "fieldname": "company",
+   "fieldtype": "Link",
+   "label": "Company",
+   "options": "Company",
+   "read_only": 1
+  },
+  {
+   "fieldname": "section_break_service",
+   "fieldtype": "Section Break",
+   "label": "Service Details"
+  },
+{
+ "fieldname": "date_of_joining",
+ "fieldtype": "Date",
+ "label": "Date of Joining",
+ "fetch_from": "employee.date_of_joining",
+ "read_only": 1
+},
+  {
+   "fieldname": "relieving_date",
+   "fieldtype": "Date",
+   "label": "Relieving Date",
+   "reqd": 1
+  },
+  {
+ "fieldname": "service_years",
+ "fieldtype": "Float",
+ "label": "Service Years",
+ "precision": "4",
+ "read_only": 1
+},
+  {
+   "fieldname": "service_months",
+   "fieldtype": "Int",
+   "label": "Service Months",
+   "read_only": 1
+  },
+  {
+   "fieldname": "service_days",
+   "fieldtype": "Int",
+   "label": "Service Days",
+   "read_only": 1
+  },
+  {
+   "fieldname": "column_break_service",
+   "fieldtype": "Column Break"
+  },
+  {
+   "default": "Resignation",
+   "fieldname": "termination_type",
+   "fieldtype": "Select",
+   "label": "Termination Type",
+   "options": "Resignation\nTermination\nEnd Contract",
+   "reqd": 1
+  },
+  {
+ "fieldname": "reason_for_termination",
+ "fieldtype": "Select",
+ "label": "Reason for Termination",
+ "options": "Resignation\nEnd of Fixed Term Contract\nEmployer Termination\nArticle 80 Termination\nArticle 81 Resignation\nRetirement\nDeath\nForce Majeure\nBusiness Closure\nMutual Agreement",
+ "reqd": 1
+},
+{
+ "fieldname": "labor_law_article",
+ "fieldtype": "Small Text",
+ "label": "Labor Law Article",
+ "read_only": 1
+},
+{
+ "fieldname": "eosb_entitlement_percentage",
+ "fieldtype": "Percent",
+ "label": "EOSB Entitlement %",
+ "read_only": 1
+},
+  {
+   "fieldname": "section_break_salary",
+   "fieldtype": "Section Break",
+   "label": "Salary Details"
+  },
+  {
+ "fieldname": "last_salary_slip",
+ "fieldtype": "Link",
+ "label": "Last Salary Slip",
+ "options": "Salary Slip",
+ "read_only": 1
+},
+{
+ "fieldname": "service_period_text",
+ "fieldtype": "Data",
+ "label": "Service Period",
+ "read_only": 1
+},
+  {
+   "fieldname": "column_break_salary",
+   "fieldtype": "Column Break"
+  },
+{
+ "fieldname": "eos_salary",
+ "fieldtype": "Currency",
+ "label": "Last Wage for EOS Calculation",
+ "read_only": 1
+},
+  {
+ "fieldname": "gross_eos_amount",
+ "fieldtype": "Currency",
+ "label": "Gross EOS Amount",
+ "read_only": 1
+},
+  {
+ "fieldname": "final_eos_amount",
+ "fieldtype": "Currency",
+ "label": "Final EOS Amount",
+ "read_only": 1
+},
+{
+ "fieldname": "eos_formula_details",
+ "fieldtype": "Small Text",
+ "label": "EOS Formula Details",
+ "read_only": 1
+},
+  {
+ "fieldname": "section_break_accounting",
+ "fieldtype": "Section Break",
+ "label": "Accounting"
+},
+  {
+   "fieldname": "accrued_eos_balance",
+   "fieldtype": "Currency",
+   "label": "Accrued EOS Balance",
+   "read_only": 1
+  },
+  {
+   "fieldname": "adjustment_amount",
+   "fieldtype": "Currency",
+   "label": "Adjustment Amount",
+   "read_only": 1
+  },
+  {
+ "fieldname": "settlement_amount",
+ "fieldtype": "Currency",
+ "label": "Settlement Amount",
+ "read_only": 1
+},
+  {
+   "fieldname": "column_break_accounting",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "journal_entry",
+   "fieldtype": "Link",
+   "label": "Journal Entry",
+   "options": "Journal Entry",
+   "read_only": 1
+  },
+  {
+   "default": "Draft",
+   "fieldname": "workflow_status",
+   "fieldtype": "Select",
+   "label": "Workflow Status",
+   "options": "Draft\nCalculated\nApproved\nPaid\nCancelled",
+   "read_only": 1
+  },
+  {
+   "fieldname": "section_break_remarks",
+   "fieldtype": "Section Break",
+   "label": "Remarks"
+  },
+  {
+   "fieldname": "remarks",
+   "fieldtype": "Small Text",
+   "label": "Remarks"
+  }
+ ],
+ "grid_page_length": 50,
+ "index_web_pages_for_search": 1,
+ "links": [],
+ "modified": "2026-06-24 10:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Payroll Custom",
+ "name": "EOSB Calculation",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "create": 1,
+   "delete": 1,
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "System Manager",
+   "share": 1,
+   "write": 1
+  },
+  {
+   "create": 1,
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "HR Manager",
+   "share": 1,
+   "write": 1
+  }
+ ],
+ "row_format": "Dynamic",
+ "rows_threshold_for_grid_search": 20,
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "states": [],
+ "track_changes": 1
+}

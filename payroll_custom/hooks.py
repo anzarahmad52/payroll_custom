@@ -145,12 +145,57 @@ override_doctype_class = {
 # Hook on document methods and events
 
 # doc_events = {
+    
 doc_events = {
     "Salary Slip": {
-        "on_submit": "payroll_custom.payroll.slip_je.create_salary_slip_journal_entry",
-        "on_cancel": "payroll_custom.payroll.slip_je.cancel_salary_slip_journal_entry",
+        "before_insert": [
+            "payroll_custom.payroll_custom.utils.sponsorship.validate_salary_slip"
+        ],
+        "on_submit": [
+            "payroll_custom.payroll.slip_je.create_salary_slip_journal_entry",
+            "payroll_custom.payroll_custom.utils.accrual.process_salary_slip_accrual"
+        ],
+        "on_cancel": [
+            "payroll_custom.payroll.slip_je.cancel_salary_slip_journal_entry",
+            "payroll_custom.payroll_custom.utils.accrual.cancel_salary_slip_accrual"
+        ]
+    },
+
+    "Salary Structure Assignment": {
+        "validate": [
+            "payroll_custom.payroll_custom.utils.sponsorship.validate_salary_structure_assignment"
+        ]
     }
 }
+
+
+
+# doc_events = {
+#     "Salary Slip": {
+#         "on_submit": [
+#             "payroll_custom.payroll.slip_je.create_salary_slip_journal_entry",
+#             "payroll_custom.payroll_custom.utils.accrual.process_salary_slip_accrual"
+#         ],
+#         "on_cancel": [
+#             "payroll_custom.payroll.slip_je.cancel_salary_slip_journal_entry",
+#             "payroll_custom.payroll_custom.utils.accrual.cancel_salary_slip_accrual"
+#         ]
+#     }
+# }    
+
+# doc_events = {
+#     "Salary Slip": {
+#         "on_submit": "payroll_custom.payroll.slip_je.create_salary_slip_journal_entry",
+#         "on_cancel": "payroll_custom.payroll.slip_je.cancel_salary_slip_journal_entry",
+#     }
+# }
+
+# doc_events = {
+#     "Salary Slip": {
+#         "on_submit": "payroll_custom.payroll_custom.utils.accrual.process_salary_slip_accrual",
+#         "on_cancel": "payroll_custom.payroll_custom.utils.accrual.cancel_salary_slip_accrual"
+#     }
+# }
 
 # 	"*": {
 # 		"on_update": "method",
@@ -255,4 +300,19 @@ doc_events = {
 # default_log_clearing_doctypes = {
 # 	"Logging DocType Name": 30  # days to retain logs
 # }
-
+fixtures = [
+    {
+        "dt": "Custom Field",
+        "filters": [
+            [
+                "name",
+                "in",
+                [
+                    "Employee-custom_ticket_amount",
+                    "Employee-custom_iqama_amount",
+                    "Employee-custom_medical_amount"
+                ]
+            ]
+        ]
+    }
+]

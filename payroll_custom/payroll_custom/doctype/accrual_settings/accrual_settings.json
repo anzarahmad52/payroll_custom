@@ -1,0 +1,76 @@
+{
+"actions": [],
+"creation": "2026-06-22 00:00:00.000000",
+"doctype": "DocType",
+"engine": "InnoDB",
+"field_order": [
+"enable_accrual_processing",
+"create_on_salary_slip_submit",
+"create_journal_entry",
+"auto_submit_journal_entry",
+"accrual_journal_entry_series",
+"allow_duplicate_accrual",
+"default_journal_entry_remark"
+],
+"fields": [
+{
+"default": "1",
+"fieldname": "enable_accrual_processing",
+"fieldtype": "Check",
+"label": "Enable Accrual Processing"
+},
+{
+"default": "1",
+"fieldname": "create_on_salary_slip_submit",
+"fieldtype": "Check",
+"label": "Create On Salary Slip Submit"
+},
+{
+"default": "1",
+"fieldname": "create_journal_entry",
+"fieldtype": "Check",
+"label": "Create Journal Entry"
+},
+{
+"default": "0",
+"fieldname": "auto_submit_journal_entry",
+"fieldtype": "Check",
+"label": "Auto Submit Journal Entry"
+},
+{
+"fieldname": "accrual_journal_entry_series",
+"fieldtype": "Data",
+"label": "Accrual Journal Entry Series",
+"default": "ACC-JV-.YYYY.-"
+},
+{
+"default": "0",
+"fieldname": "allow_duplicate_accrual",
+"fieldtype": "Check",
+"label": "Allow Duplicate Accrual"
+},
+{
+"fieldname": "default_journal_entry_remark",
+"fieldtype": "Data",
+"label": "Default Journal Entry Remark",
+"default": "Employee Accrual Entry"
+}
+],
+"issingle": 1,
+"links": [],
+"modified": "2026-06-22 00:00:00.000000",
+"modified_by": "Administrator",
+"module": "Payroll Custom",
+"name": "Accrual Settings",
+"owner": "Administrator",
+"permissions": [
+{
+"read": 1,
+"write": 1,
+"role": "System Manager"
+}
+],
+"sort_field": "modified",
+"sort_order": "DESC",
+"track_changes": 1
+}

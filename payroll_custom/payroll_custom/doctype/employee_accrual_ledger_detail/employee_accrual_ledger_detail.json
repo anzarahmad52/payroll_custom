@@ -1,0 +1,93 @@
+{
+"actions": [],
+"creation": "2026-06-22 00:41:49.556182",
+"doctype": "DocType",
+"editable_grid": 1,
+"engine": "InnoDB",
+"field_order": [
+"accrual_category",
+"accrual_type",
+"accrual_advance",
+"accrual_formula",
+"formula_value",
+"amount",
+"expense_account",
+"liability_account",
+"remarks"
+],
+"fields": [
+{
+"fieldname": "accrual_type",
+"fieldtype": "Data",
+"in_list_view": 1,
+"label": "Accrual Type",
+"read_only": 1
+},
+{
+"fieldname": "accrual_advance",
+"fieldtype": "Link",
+"label": "Accrual Advance",
+"options": "Accrual Advance",
+"read_only": 1
+},
+{
+"fieldname": "accrual_formula",
+"fieldtype": "Link",
+"label": "Accrual Formula",
+"options": "Accrual Formula",
+"read_only": 1
+},
+{
+"fieldname": "formula_value",
+"fieldtype": "Data",
+"label": "Formula Value",
+"read_only": 1
+},
+{
+ "fieldname": "accrual_category",
+ "fieldtype": "Select",
+ "label": "Accrual Category",
+ "options": "\nEOSB\nVacation\nAir Ticket\nBonus",
+ "read_only": 1,
+ "in_list_view": 1
+},
+{
+"fieldname": "amount",
+"fieldtype": "Currency",
+"in_list_view": 1,
+"label": "Amount",
+"read_only": 1
+},
+{
+"fieldname": "expense_account",
+"fieldtype": "Link",
+"label": "Expense Account",
+"options": "Account",
+"read_only": 1
+},
+{
+"fieldname": "liability_account",
+"fieldtype": "Link",
+"label": "Liability Account",
+"options": "Account",
+"read_only": 1
+},
+{
+"fieldname": "remarks",
+"fieldtype": "Small Text",
+"label": "Remarks"
+}
+],
+"istable": 1,
+"links": [],
+"modified": "2026-06-22 01:05:40.364910",
+"modified_by": "Administrator",
+"module": "Payroll Custom",
+"name": "Employee Accrual Ledger Detail",
+"owner": "Administrator",
+"permissions": [],
+"row_format": "Dynamic",
+"sort_field": "modified",
+"sort_order": "DESC",
+"states": []
+}

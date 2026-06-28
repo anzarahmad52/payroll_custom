@@ -1,0 +1,147 @@
+{
+"actions": [],
+"allow_rename": 1,
+"autoname": "ACC-.YYYY.-.#####",
+"creation": "2026-06-22 01:18:49.094626",
+"doctype": "DocType",
+"engine": "InnoDB",
+"field_order": [
+"employee",
+"employee_name",
+"company",
+"accrual_advance",
+"salary_slip",
+"posting_date",
+"posting_month",
+"total_accrual_amount",
+"journal_entry",
+"journal_entry_status",
+"remarks",
+"details",
+"amended_from"
+],
+"fields": [
+{
+"fieldname": "employee",
+"fieldtype": "Link",
+"in_list_view": 1,
+"in_standard_filter": 1,
+"label": "Employee",
+"options": "Employee",
+"reqd": 1
+},
+{
+"fetch_from": "employee.employee_name",
+"fieldname": "employee_name",
+"fieldtype": "Data",
+"in_list_view": 1,
+"label": "Employee Name",
+"read_only": 1
+},
+{
+"fieldname": "company",
+"fieldtype": "Link",
+"label": "Company",
+"options": "Company",
+"reqd": 1
+},
+{
+"fieldname": "accrual_advance",
+"fieldtype": "Link",
+"label": "Accrual Advance",
+"options": "Accrual Advance",
+"reqd": 1
+},
+{
+"fieldname": "salary_slip",
+"fieldtype": "Link",
+"label": "Salary Slip",
+"options": "Salary Slip"
+},
+{
+"fieldname": "posting_date",
+"fieldtype": "Date",
+"label": "Posting Date",
+"reqd": 1
+},
+{
+"fieldname": "posting_month",
+"fieldtype": "Data",
+"label": "Posting Month",
+"read_only": 1
+},
+{
+"fieldname": "total_accrual_amount",
+"fieldtype": "Currency",
+"in_list_view": 1,
+"label": "Total Accrual Amount",
+"read_only": 1
+},
+{
+"fieldname": "journal_entry",
+"fieldtype": "Link",
+"label": "Journal Entry",
+"options": "Journal Entry",
+"read_only": 1
+},
+{
+"fieldname": "journal_entry_status",
+"fieldtype": "Select",
+"label": "Journal Entry Status",
+"options": "\nDraft\nSubmitted",
+"read_only": 1
+},
+{
+"fieldname": "remarks",
+"fieldtype": "Small Text",
+"label": "Remarks"
+},
+{
+"fieldname": "details",
+"fieldtype": "Table",
+"label": "Accrual Details",
+"options": "Employee Accrual Ledger Detail"
+},
+{
+"fieldname": "amended_from",
+"fieldtype": "Link",
+"label": "Amended From",
+"no_copy": 1,
+"options": "Employee Accrual Ledger",
+"print_hide": 1,
+"read_only": 1,
+"search_index": 1
+}
+],
+"is_submittable": 1,
+"links": [],
+"modified": "2026-06-22 01:25:14.664111",
+"modified_by": "Administrator",
+"module": "Payroll Custom",
+"name": "Employee Accrual Ledger",
+"owner": "Administrator",
+"permissions": [
+{
+"role": "System Manager",
+"read": 1,
+"write": 1,
+"create": 1,
+"delete": 1,
+"submit": 1,
+"cancel": 1,
+"amend": 1,
+"report": 1,
+"export": 1,
+"print": 1,
+"email": 1,
+"share": 1
+}
+],
+"row_format": "Dynamic",
+"search_fields": "employee,employee_name,salary_slip",
+"sort_field": "modified",
+"sort_order": "DESC",
+"states": [],
+"title_field": "employee_name",
+"track_changes": 1
+}

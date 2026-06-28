@@ -1,0 +1,71 @@
+{
+ "actions": [],
+ "allow_rename": 1,
+ "creation": "2026-06-23 18:00:00.000000",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "section_break_settings",
+  "enable_sponsorship_payroll_control",
+  "exclude_supplier_sponsorship",
+  "block_salary_structure_assignment",
+  "block_manual_salary_slip_creation"
+ ],
+ "fields": [
+  {
+   "fieldname": "section_break_settings",
+   "fieldtype": "Section Break",
+   "label": "Sponsorship Payroll Settings"
+  },
+  {
+   "default": "1",
+   "fieldname": "enable_sponsorship_payroll_control",
+   "fieldtype": "Check",
+   "label": "Enable Sponsorship Payroll Control"
+  },
+  {
+   "default": "1",
+   "fieldname": "exclude_supplier_sponsorship",
+   "fieldtype": "Check",
+   "label": "Exclude Supplier Sponsorship From Payroll"
+  },
+  {
+   "default": "1",
+   "fieldname": "block_salary_structure_assignment",
+   "fieldtype": "Check",
+   "label": "Block Salary Structure Assignment"
+  },
+  {
+   "default": "1",
+   "fieldname": "block_manual_salary_slip_creation",
+   "fieldtype": "Check",
+   "label": "Block Manual Salary Slip Creation"
+  }
+ ],
+ "grid_page_length": 50,
+ "index_web_pages_for_search": 1,
+ "issingle": 1,
+ "links": [],
+ "modified": "2026-06-23 18:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Payroll Custom",
+ "name": "Sponsorship Settings",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "create": 1,
+   "delete": 1,
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "System Manager",
+   "share": 1,
+   "write": 1
+  }
+ ],
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "states": []
+}
