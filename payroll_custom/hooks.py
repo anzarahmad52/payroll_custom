@@ -83,7 +83,7 @@ app_license = "mit"
 # ------------
 
 # before_install = "payroll_custom.install.before_install"
-# after_install = "payroll_custom.install.after_install"
+after_install = "payroll_custom.payroll_custom.utils.journal_entry.ensure_journal_entry_voucher_types"
 
 # Uninstallation
 # ------------
@@ -131,11 +131,17 @@ app_license = "mit"
 override_doctype_class = {
     "Payroll Entry": "payroll_custom.payroll.override_payroll_entry.CustomPayrollEntry"
 }
+
+override_doctype_dashboards = {
+	"Payroll Entry": "payroll_custom.payroll_custom.overrides.dashboard_overrides.get_dashboard_for_payroll_entry"
+}
+
 # override_doctype_class = {
 #     "Payroll Entry": "payroll_custom.payroll_custom.payroll_custom.payroll.override_payroll_entry.CustomPayrollEntry"
 # }
 # Override standard doctype classes
 
+after_migrate = "payroll_custom.payroll_custom.utils.journal_entry.ensure_journal_entry_voucher_types"
 # override_doctype_class = {
 # 	"ToDo": "custom_app.overrides.CustomToDo"
 # }

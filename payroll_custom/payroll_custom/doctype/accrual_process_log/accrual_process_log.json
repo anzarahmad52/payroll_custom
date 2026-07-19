@@ -59,16 +59,14 @@
   },
   {
    "fieldname": "employee_accrual_ledger",
-   "fieldtype": "Link",
+   "fieldtype": "Data",
    "label": "Employee Accrual Ledger",
-   "options": "Employee Accrual Ledger",
    "read_only": 1
   },
   {
    "fieldname": "journal_entry",
-   "fieldtype": "Link",
+   "fieldtype": "Data",
    "label": "Journal Entry",
-   "options": "Journal Entry",
    "read_only": 1
   },
   {
