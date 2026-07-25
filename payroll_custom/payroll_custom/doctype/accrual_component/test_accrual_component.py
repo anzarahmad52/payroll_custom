@@ -6,7 +6,11 @@ from unittest.mock import patch
 
 from frappe.tests.utils import FrappeTestCase
 
-from payroll_custom.payroll_custom.utils.accrual import get_accrual_accounts, get_formula_amount
+from payroll_custom.payroll_custom.utils.accrual import (
+	get_accrual_accounts,
+	get_formula_amount,
+	process_salary_slip_accrual,
+)
 
 
 class TestAccrualComponent(FrappeTestCase):
@@ -67,3 +71,28 @@ class TestAccrualComponent(FrappeTestCase):
 
 		self.assertEqual(amount, 20004.0)
 		mock_safe_eval.assert_called_once()
+
+	@patch("payroll_custom.payroll_custom.utils.accrual.create_employee_accrual_ledger")
+	@patch("payroll_custom.payroll_custom.utils.accrual.frappe.get_all")
+	@patch("payroll_custom.payroll_custom.utils.accrual.frappe.get_single")
+	def test_process_salary_slip_accrual_filters_accruals_by_company(
+		self,
+		mock_get_single,
+		mock_get_all,
+		mock_create_employee_accrual_ledger,
+	):
+		mock_get_single.return_value = SimpleNamespace(
+			enable_accrual_processing=1,
+			create_on_salary_slip_submit=1,
+		)
+		mock_get_all.return_value = ["ACC-001"]
+		salary_slip = SimpleNamespace(company="Test Company")
+
+		process_salary_slip_accrual(salary_slip)
+
+		mock_get_all.assert_called_once_with(
+			"Accrual Advance",
+			filters={"is_active": 1, "company": "Test Company"},
+			pluck="name",
+		)
+		mock_create_employee_accrual_ledger.assert_called_once_with(salary_slip, "ACC-001")

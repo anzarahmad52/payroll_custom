@@ -1,0 +1,18 @@
+[
+  {
+    "formula_name": "Standard KSA Vacation Accrual",
+    "formula_type": "Expression",
+    "formula_expression": "full_salary * 21 / 360 if service_years < 5 else full_salary / 12",
+    "description": "Service-based annual vacation accrual using 21 days below 5 years and 30 days from 5 years onward.",
+    "remarks": "Installed as a selectable default template. Company configuration must explicitly select the required formula.",
+    "is_active": 1
+  },
+  {
+    "formula_name": "Employee Wise Vacation Accrual",
+    "formula_type": "Expression",
+    "formula_expression": "full_salary * vacation_days / 360",
+    "description": "Employee-specific annual vacation accrual using Vacation Days Per Year from Employee.",
+    "remarks": "Installed as a selectable default template. Company configuration must explicitly select the required formula.",
+    "is_active": 1
+  }
+]

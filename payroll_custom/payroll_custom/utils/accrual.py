@@ -19,7 +19,13 @@ def process_salary_slip_accrual(doc, method=None):
         if not settings.create_on_salary_slip_submit:
             return
 
-        accruals = frappe.get_all("Accrual Advance", filters={"is_active": 1}, pluck="name")
+        accrual_filters = {"is_active": 1}
+        company = getattr(doc, "company", None) if doc is not None else None
+
+        if company:
+            accrual_filters["company"] = company
+
+        accruals = frappe.get_all("Accrual Advance", filters=accrual_filters, pluck="name")
 
         for accrual in accruals:
             create_employee_accrual_ledger(doc, accrual)
@@ -247,6 +253,11 @@ def get_formula_amount(formula_name, salary_slip):
     service_period = get_service_period(employee, salary_slip.posting_date)
     contract_years = flt(getattr(employee, "custom_tunover_of_contract", 0) or 0)
     nationality = (frappe.db.get_value("Employee", employee.name, "custom_nationality") or "").strip()
+    vacation_days = frappe.db.get_value(
+        "Employee",
+        employee.name,
+        "custom_vacation_days_per_year"
+    ) or 0
 
     variables = {
         "full_salary": flt(full_salary),
@@ -259,6 +270,7 @@ def get_formula_amount(formula_name, salary_slip):
         "service_days": cint(service_period.get("service_days", 0)),
         "contract_years": contract_years,
         "nationality": nationality,
+        "vacation_days": vacation_days,
         "ticket_amount": flt(getattr(employee, "custom_ticket_amount", 0) or 0),
         "iqama_amount": flt(getattr(employee, "custom_iqama_amount", 0) or 0),
         "medical_amount": flt(getattr(employee, "custom_medical_amount", 0) or 0),
