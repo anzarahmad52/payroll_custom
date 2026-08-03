@@ -14,5 +14,13 @@
     "description": "Employee-specific annual vacation accrual using Vacation Days Per Year from Employee.",
     "remarks": "Installed as a selectable default template. Company configuration must explicitly select the required formula.",
     "is_active": 1
+  },
+  {
+    "formula_name": "Standard Employer GOSI Accrual",
+    "formula_type": "Expression",
+    "formula_expression": "gosi_salary_after_ceiling * employer_gosi_rate",
+    "description": "Employer GOSI accrual using configured salary base, ceiling, and rate.",
+    "remarks": "Installed as a selectable default template. Employer GOSI component rows control the rate, ceiling, category, and accounts.",
+    "is_active": 1
   }
 ]

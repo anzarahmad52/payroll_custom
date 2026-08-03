@@ -1,7 +1,12 @@
+import json
+
 import frappe
 from frappe import _
 from frappe.utils import cint, flt, getdate
 from dateutil.relativedelta import relativedelta
+
+
+EMPLOYER_GOSI_ACCRUAL_TYPE = "Employer GOSI"
 
 
 def process_salary_slip_accrual(doc, method=None):
@@ -150,20 +155,36 @@ def calculate_accruals(ledger, salary_slip, accrual_advance):
 
     cost_center = employee.payroll_cost_center
     account_cache = {}
+    employer_gosi_row = select_employer_gosi_component_row(accrual_doc, salary_slip, employee)
 
     for row in accrual_doc.components:
 
         if not row.is_active:
             continue
 
-        amount = get_formula_amount(row.formula, salary_slip)
+        if row.get("is_employer_gosi") and row.name != employer_gosi_row.name:
+            continue
+
+        runtime_config = get_accrual_component_runtime(
+            row=row,
+            salary_slip=salary_slip,
+            employee=employee,
+            employer_gosi_row=employer_gosi_row,
+        )
+
+        amount = get_formula_amount(
+            runtime_config["formula"],
+            salary_slip,
+            employee=employee,
+            extra_variables=runtime_config["formula_variables"],
+        )
         expense_account, liability_account = get_accrual_accounts(
             accrual_advance=accrual_advance,
             accrual_type=row.accrual_type,
             company=salary_slip.company,
             cost_center=cost_center,
-            default_expense_account=row.expense_account,
-            default_liability_account=row.liability_account,
+            default_expense_account=runtime_config["expense_account"],
+            default_liability_account=runtime_config["liability_account"],
             account_cache=account_cache,
         )
 
@@ -172,7 +193,7 @@ def calculate_accruals(ledger, salary_slip, accrual_advance):
             {
                 "accrual_type": row.accrual_type,
                 "accrual_advance": accrual_advance,
-                "accrual_formula": row.formula,
+                "accrual_formula": runtime_config["formula"],
                 "amount": amount,
                 "expense_account": expense_account,
                 "liability_account": liability_account,
@@ -185,14 +206,367 @@ def calculate_accruals(ledger, salary_slip, accrual_advance):
     return total_amount
 
 
-def get_base_salary(salary_slip):
-    """Return the basic salary from the salary slip earnings, if present."""
+def get_accrual_component_runtime(
+    row,
+    salary_slip,
+    employee,
+    employer_gosi_cache=None,
+    employer_gosi_row=None,
+):
+    """Resolve runtime formula and accounts for an accrual component row."""
 
-    for earning in getattr(salary_slip, "earnings", []) or []:
-        if earning.salary_component and earning.salary_component.lower() == "basic":
-            return flt(earning.amount)
+    runtime_config = {
+        "formula": row.formula,
+        "expense_account": row.expense_account,
+        "liability_account": row.liability_account,
+        "formula_variables": {},
+    }
 
-    return flt(0)
+    if not getattr(row, "is_employer_gosi", 0):
+        return runtime_config
+
+    selected_gosi_row = employer_gosi_row or row
+    validate_employer_gosi_component_row(
+        selected_gosi_row,
+        company=getattr(salary_slip, "company", None),
+        employee=employee,
+    )
+
+    runtime_config.update(
+        {
+            "formula": selected_gosi_row.formula,
+            "expense_account": selected_gosi_row.expense_account,
+            "liability_account": selected_gosi_row.liability_account,
+            "formula_variables": build_employer_gosi_formula_variables(
+                salary_slip=salary_slip,
+                employee=employee,
+                employer_gosi_row=selected_gosi_row,
+            ),
+        }
+    )
+
+    return runtime_config
+
+
+def resolve_employer_gosi_accounts(row, company, employee=None):
+    """Resolve accounts from row defaults first, then active cost-center mapping."""
+
+    expense_account = getattr(row, "expense_account", None)
+    liability_account = getattr(row, "liability_account", None)
+
+    if expense_account and liability_account:
+        return expense_account, liability_account
+
+    cost_center = getattr(employee, "payroll_cost_center", None) if employee else None
+    accrual_advance = getattr(row, "parent", None)
+    accrual_type = getattr(row, "accrual_type", None)
+
+    if not (company and cost_center and accrual_advance and accrual_type):
+        return expense_account, liability_account
+
+    mapping = frappe.db.get_value(
+        "Accrual Cost Center Account",
+        {
+            "accrual_advance": accrual_advance,
+            "accrual_type": accrual_type,
+            "company": company,
+            "cost_center": cost_center,
+            "is_active": 1,
+        },
+        [
+            "expense_account",
+            "liability_account",
+        ],
+        as_dict=True,
+    )
+
+    if not mapping:
+        return expense_account, liability_account
+
+    if isinstance(mapping, dict):
+        mapped_expense = mapping.get("expense_account")
+        mapped_liability = mapping.get("liability_account")
+    else:
+        mapped_expense = getattr(mapping, "expense_account", None)
+        mapped_liability = getattr(mapping, "liability_account", None)
+
+    return (
+        expense_account or mapped_expense,
+        liability_account or mapped_liability,
+    )
+
+
+def validate_employer_gosi_component_row(row, company=None, employee=None):
+    """Validate the minimum Employer GOSI configuration required on a component row."""
+
+    company = company or getattr(row, "company", None)
+
+    if not company:
+        frappe.throw(
+            _("Employer GOSI component {0} is missing company context from its parent Accrual Advance.").format(
+                frappe.bold(getattr(row, "name", ""))
+            )
+        )
+
+    missing_fields = []
+
+    if not getattr(row, "gosi_employee_category", None):
+        missing_fields.append("Employee Category")
+    if not getattr(row, "gosi_effective_from", None):
+        missing_fields.append("Effective From")
+    if not getattr(row, "gosi_salary_components", None):
+        missing_fields.append("GOSI Salary Components")
+    if not getattr(row, "gosi_employer_rate", None):
+        missing_fields.append("Employer GOSI Rate")
+    if not getattr(row, "gosi_salary_ceiling", None):
+        missing_fields.append("Salary Ceiling")
+    if not getattr(row, "formula", None):
+        missing_fields.append("Accrual Formula")
+
+    resolved_expense_account, resolved_liability_account = resolve_employer_gosi_accounts(
+        row,
+        company=company,
+        employee=employee,
+    )
+
+    if not resolved_expense_account:
+        missing_fields.append("Expense Account")
+    if not resolved_liability_account:
+        missing_fields.append("Payable Account")
+
+    if missing_fields:
+        frappe.throw(
+            _(
+                "Employer GOSI component {0} is missing required fields: {1}"
+            ).format(frappe.bold(getattr(row, "name", "")), ", ".join(missing_fields))
+        )
+
+    if flt(getattr(row, "gosi_employer_rate", 0) or 0) <= 0:
+        frappe.throw(
+            _("Employer GOSI component {0} must have a positive Employer GOSI Rate.").format(
+                frappe.bold(getattr(row, "name", ""))
+            )
+        )
+
+    if flt(getattr(row, "gosi_salary_ceiling", 0) or 0) <= 0:
+        frappe.throw(
+            _("Employer GOSI component {0} must have a positive Salary Ceiling.").format(
+                frappe.bold(getattr(row, "name", ""))
+            )
+        )
+
+    validate_account_configuration(resolved_expense_account, company, "Expense Account")
+    validate_account_configuration(resolved_liability_account, company, "Liability Account")
+
+    parse_gosi_salary_component_config(row.gosi_salary_components)
+
+
+def validate_account_configuration(account_name, company, label):
+    """Validate that a configured account is active, belongs to the company, and is not a group."""
+
+    if not account_name:
+        frappe.throw(_("Employer GOSI component is missing {0}." ).format(label))
+
+    account = frappe.get_cached_doc("Account", account_name)
+
+    if getattr(account, "disabled", 0):
+        frappe.throw(_("Configured {0} {1} is disabled.").format(label, frappe.bold(account_name)))
+
+    if company and getattr(account, "company", None) and account.company != company:
+        frappe.throw(
+            _("Configured {0} {1} belongs to company {2}, not {3}.").format(
+                label,
+                frappe.bold(account_name),
+                frappe.bold(account.company),
+                frappe.bold(company),
+            )
+        )
+
+    if getattr(account, "is_group", 0):
+        frappe.throw(_("Configured {0} {1} must be a ledger account, not a group.").format(label, frappe.bold(account_name)))
+
+    if label == "Expense Account" and getattr(account, "root_type", None) != "Expense":
+        frappe.throw(_("Configured Expense Account {0} must have root type Expense.").format(frappe.bold(account_name)))
+
+    if label == "Liability Account" and getattr(account, "root_type", None) != "Liability":
+        frappe.throw(_("Configured Liability Account {0} must have root type Liability.").format(frappe.bold(account_name)))
+
+
+def select_employer_gosi_component_row(accrual_doc, salary_slip, employee):
+    """Select the single matching Employer GOSI component row for the payroll period."""
+
+    employer_gosi_rows = [
+        row
+        for row in (accrual_doc.components or [])
+        if row.is_active and getattr(row, "is_employer_gosi", 0)
+    ]
+
+    if not employer_gosi_rows:
+        return None
+
+    payroll_date = getdate(get_salary_slip_effective_date(salary_slip))
+    employee_category = get_employee_gosi_category(employee)
+
+    if not employee_category:
+        frappe.throw(
+            _(
+                "Employee {0} does not have a GOSI Category for payroll date {1} and accrual component Employer GOSI."
+            ).format(frappe.bold(employee.name), frappe.bold(str(payroll_date)))
+        )
+
+    matching_rows = []
+    for row in employer_gosi_rows:
+        validate_employer_gosi_component_row(row, accrual_doc.company, employee=employee)
+
+        if row.gosi_employee_category != employee_category:
+            continue
+
+        effective_from = getdate(row.gosi_effective_from)
+        effective_to = getdate(row.gosi_effective_to) if row.gosi_effective_to else None
+
+        if payroll_date and effective_from and payroll_date < effective_from:
+            continue
+        if payroll_date and effective_to and payroll_date > effective_to:
+            continue
+
+        matching_rows.append(row)
+
+    if not matching_rows:
+        frappe.throw(
+            _(
+                "No Employer GOSI rule matched Employee {0}, Payroll Date {1}, GOSI Category {2}, and Accrual Component Employer GOSI."
+            ).format(
+                frappe.bold(employee.name),
+                frappe.bold(str(payroll_date)),
+                frappe.bold(employee_category),
+            )
+        )
+
+    if len(matching_rows) > 1:
+        frappe.throw(
+            _(
+                "Overlapping Employer GOSI rules matched Employee {0}, Payroll Date {1}, and GOSI Category {2}."
+            ).format(
+                frappe.bold(employee.name),
+                frappe.bold(str(payroll_date)),
+                frappe.bold(employee_category),
+            )
+        )
+
+    return matching_rows[0]
+
+
+def normalize_salary_component_key(value):
+    """Return a safe identifier for a configured salary component label."""
+
+    return (value or "").strip().lower().replace(" ", "_")
+
+
+def parse_gosi_salary_component_config(raw_config):
+    """Parse the configured GOSI salary component mapping from JSON or a native object."""
+
+    if raw_config in (None, ""):
+        return []
+
+    if isinstance(raw_config, str):
+        try:
+            parsed = json.loads(raw_config)
+        except json.JSONDecodeError:
+            frappe.throw(_("GOSI Salary Components must be valid JSON."))
+    else:
+        parsed = raw_config
+
+    if isinstance(parsed, dict):
+        entries = list(parsed.items())
+    elif isinstance(parsed, list):
+        entries = [(None, item) for item in parsed]
+    else:
+        frappe.throw(_("GOSI Salary Components must be a JSON object or array."))
+
+    resolved = []
+    seen_aliases = set()
+    seen_components = set()
+
+    for alias, component_name in entries:
+        alias = normalize_salary_component_key(alias or component_name)
+        component_name = (component_name or "").strip()
+
+        if not alias or not component_name:
+            frappe.throw(_("GOSI Salary Components entries must not be empty."))
+
+        if alias in seen_aliases:
+            frappe.throw(_("Duplicate GOSI salary component alias found: {0}").format(frappe.bold(alias)))
+
+        component_key = normalize_salary_component_key(component_name)
+        if component_key in seen_components:
+            frappe.throw(
+                _("Duplicate GOSI salary component configured: {0}").format(frappe.bold(component_name))
+            )
+
+        seen_aliases.add(alias)
+        seen_components.add(component_key)
+        resolved.append((alias, component_name))
+
+    return resolved
+
+
+def get_salary_component_amount_lookup(salary_slip):
+    """Expose salary component amounts by exact name, normalized name, and abbreviation."""
+
+    variables = {}
+
+    for row in list(getattr(salary_slip, "earnings", []) or []) + list(
+        getattr(salary_slip, "deductions", []) or []
+    ):
+        amount = flt(getattr(row, "amount", 0) or 0)
+        component_name = (getattr(row, "salary_component", "") or "").strip()
+        abbreviation = (getattr(row, "abbr", "") or "").strip()
+
+        if component_name:
+            variables[component_name] = amount
+            variables[normalize_salary_component_key(component_name)] = amount
+
+        if abbreviation:
+            variables[abbreviation] = amount
+            variables[normalize_salary_component_key(abbreviation)] = amount
+
+    return variables
+
+
+def get_gosi_salary_base(salary_slip, gosi_salary_components):
+    """Return the configured GOSI salary base and any alias-specific component values."""
+
+    lookup = get_salary_component_amount_lookup(salary_slip)
+    alias_amounts = {}
+    missing_components = []
+    total_amount = 0
+
+    for alias, component_name in gosi_salary_components:
+        lookup_key = normalize_salary_component_key(component_name)
+        amount = lookup.get(component_name)
+
+        if amount in (None, ""):
+            amount = lookup.get(lookup_key)
+
+        if amount in (None, ""):
+            amount = lookup.get(component_name.strip())
+
+        if amount in (None, ""):
+            missing_components.append(component_name)
+            continue
+
+        amount = flt(amount)
+        total_amount += amount
+        alias_amounts[alias] = amount
+
+    if missing_components:
+        frappe.throw(
+            _("Configured GOSI salary components were not found on the Salary Slip: {0}").format(
+                ", ".join(missing_components)
+            )
+        )
+
+    return total_amount, alias_amounts
 
 
 def get_full_salary(salary_slip, employee=None):
@@ -200,8 +574,7 @@ def get_full_salary(salary_slip, employee=None):
 
     employee = employee or frappe.get_doc("Employee", salary_slip.employee)
 
-    # Prefer explicit full-salary fields when available, then fall back to the
-    # salary slip's gross pay and finally the basic salary for compatibility.
+    # Prefer explicit full-salary fields when available, then fall back to gross pay.
     for doc_obj in (salary_slip, employee):
         for fieldname in ("full_salary", "custom_full_salary", "custom_full_monthly_salary"):
             value = getattr(doc_obj, fieldname, None)
@@ -211,7 +584,7 @@ def get_full_salary(salary_slip, employee=None):
     if getattr(salary_slip, "gross_pay", None) not in (None, "", 0):
         return flt(salary_slip.gross_pay)
 
-    return get_base_salary(salary_slip)
+    return flt(getattr(salary_slip, "gross_pay", 0) or 0)
 
 
 def get_service_period(employee, posting_date):
@@ -237,7 +610,7 @@ def get_service_period(employee, posting_date):
     }
 
 
-def get_formula_amount(formula_name, salary_slip):
+def get_formula_amount(formula_name, salary_slip, employee=None, extra_variables=None):
     """
     Evaluate accrual formula using salary slip and employee values.
 
@@ -246,35 +619,13 @@ def get_formula_amount(formula_name, salary_slip):
     """
 
     formula = frappe.get_doc("Accrual Formula", formula_name)
-    employee = frappe.get_doc("Employee", salary_slip.employee)
+    employee = employee or frappe.get_doc("Employee", salary_slip.employee)
 
-    base_salary = get_base_salary(salary_slip)
-    full_salary = get_full_salary(salary_slip, employee=employee)
-    service_period = get_service_period(employee, salary_slip.posting_date)
-    contract_years = flt(getattr(employee, "custom_tunover_of_contract", 0) or 0)
-    nationality = (frappe.db.get_value("Employee", employee.name, "custom_nationality") or "").strip()
-    vacation_days = frappe.db.get_value(
-        "Employee",
-        employee.name,
-        "custom_vacation_days_per_year"
-    ) or 0
-
-    variables = {
-        "full_salary": flt(full_salary),
-        "eos_salary": flt(full_salary),
-        "gross_salary": flt(getattr(salary_slip, "gross_pay", 0) or 0),
-        "net_pay": flt(getattr(salary_slip, "net_pay", 0) or 0),
-        "base_salary": flt(base_salary),
-        "service_years": cint(service_period.get("service_years", 0)),
-        "service_months": cint(service_period.get("service_months", 0)),
-        "service_days": cint(service_period.get("service_days", 0)),
-        "contract_years": contract_years,
-        "nationality": nationality,
-        "vacation_days": vacation_days,
-        "ticket_amount": flt(getattr(employee, "custom_ticket_amount", 0) or 0),
-        "iqama_amount": flt(getattr(employee, "custom_iqama_amount", 0) or 0),
-        "medical_amount": flt(getattr(employee, "custom_medical_amount", 0) or 0),
-    }
+    variables = get_formula_variables(
+        salary_slip=salary_slip,
+        employee=employee,
+        extra_variables=extra_variables,
+    )
 
     try:
         amount = frappe.safe_eval(formula.formula_expression, None, variables)
@@ -287,6 +638,120 @@ def get_formula_amount(formula_name, salary_slip):
         )
 
         frappe.throw(f"Error evaluating Accrual Formula: {formula_name}")
+
+
+def get_formula_variables(salary_slip, employee=None, extra_variables=None):
+    """Build the reusable formula context for accrual expressions."""
+
+    employee = employee or frappe.get_doc("Employee", salary_slip.employee)
+
+    full_salary = get_full_salary(salary_slip, employee=employee)
+    service_period = get_service_period(employee, get_salary_slip_effective_date(salary_slip))
+    contract_years = flt(getattr(employee, "custom_tunover_of_contract", 0) or 0)
+    nationality = (
+        getattr(employee, "custom_nationality", None)
+        or frappe.db.get_value("Employee", employee.name, "custom_nationality")
+        or ""
+    ).strip()
+    vacation_days = getattr(employee, "custom_vacation_days_per_year", None)
+
+    if vacation_days in (None, ""):
+        vacation_days = (
+            frappe.db.get_value(
+                "Employee",
+                employee.name,
+                "custom_vacation_days_per_year",
+            )
+            or 0
+        )
+
+    gosi_salary_base = flt(extra_variables.get("gosi_salary_base", full_salary)) if extra_variables else flt(full_salary)
+
+    variables = {
+        "full_salary": flt(full_salary),
+        "eos_salary": flt(full_salary),
+        "gross_salary": flt(getattr(salary_slip, "gross_pay", 0) or 0),
+        "net_pay": flt(getattr(salary_slip, "net_pay", 0) or 0),
+        "base_salary": flt(gosi_salary_base),
+        "base": flt(gosi_salary_base),
+        "service_years": cint(service_period.get("service_years", 0)),
+        "service_months": cint(service_period.get("service_months", 0)),
+        "service_days": cint(service_period.get("service_days", 0)),
+        "contract_years": contract_years,
+        "nationality": nationality,
+        "vacation_days": flt(vacation_days or 0),
+        "ticket_amount": flt(getattr(employee, "custom_ticket_amount", 0) or 0),
+        "iqama_amount": flt(getattr(employee, "custom_iqama_amount", 0) or 0),
+        "medical_amount": flt(getattr(employee, "custom_medical_amount", 0) or 0),
+    }
+
+    variables.update(get_salary_component_formula_variables(salary_slip))
+
+    if extra_variables:
+        variables.update(extra_variables)
+
+    return variables
+
+
+def get_salary_component_formula_variables(salary_slip):
+    """Expose salary component abbreviations and names to the formula engine."""
+
+    return get_salary_component_amount_lookup(salary_slip)
+
+
+def get_salary_slip_effective_date(salary_slip):
+    """Use the payroll period end date first, then posting date, then start date."""
+
+    return (
+        getattr(salary_slip, "end_date", None)
+        or getattr(salary_slip, "posting_date", None)
+        or getattr(salary_slip, "start_date", None)
+    )
+
+
+def get_employee_gosi_registration_date(employee):
+    """Return the employee registration date used to classify Employer GOSI rules."""
+
+    registration_date = (
+        getattr(employee, "custom_gosi_registration_date", None)
+        or getattr(employee, "custom_employer_gosi_registration_date", None)
+    )
+
+    if registration_date:
+        return getdate(registration_date)
+
+    return None
+
+
+def get_employee_gosi_category(employee):
+    """Return the employee's configured Employer GOSI category when used manually."""
+
+    return getattr(employee, "custom_gosi_category", None) or None
+
+
+def build_employer_gosi_formula_variables(salary_slip, employee, employer_gosi_row):
+    """Build Employer GOSI-specific formula context from the selected component row."""
+
+    effective_date = getdate(get_salary_slip_effective_date(salary_slip))
+    gosi_salary_components = parse_gosi_salary_component_config(employer_gosi_row.gosi_salary_components)
+    gosi_salary_base, alias_amounts = get_gosi_salary_base(salary_slip, gosi_salary_components)
+    salary_ceiling = flt(employer_gosi_row.gosi_salary_ceiling or 0)
+    gosi_salary_after_ceiling = min(gosi_salary_base, salary_ceiling)
+
+    formula_variables = {
+        "employer_gosi_rate": flt(employer_gosi_row.gosi_employer_rate or 0) / 100,
+        "salary_ceiling": salary_ceiling,
+        "employee_category": employer_gosi_row.gosi_employee_category,
+        "gosi_effective_date": effective_date,
+        "payroll_date": effective_date,
+        "gosi_registration_date": get_employee_gosi_registration_date(employee),
+        "gosi_salary_base": flt(gosi_salary_base),
+        "gosi_salary_after_ceiling": flt(gosi_salary_after_ceiling),
+    }
+
+    formula_variables.update(alias_amounts)
+
+    return formula_variables
 
 def get_accrual_accounts(
     accrual_advance,
@@ -448,36 +913,55 @@ def create_accrual_journal_entry(ledger):
 
     je.user_remark = f"Employee Accrual - {ledger.employee}"
 
+    account_party_cache = {}
+
+    def get_party_fields_for_account(account_name):
+        if account_name in account_party_cache:
+            return account_party_cache[account_name]
+
+        account_type = frappe.db.get_value("Account", account_name, "account_type")
+        if account_type not in {"Receivable", "Payable"}:
+            frappe.throw(
+                _(
+                    "Accrual Journal Entry cannot be submitted because Account {0} has Account Type {1}. "
+                    "To link Party Type and Party on all rows, set Account Type to Receivable or Payable."
+                ).format(
+                    frappe.bold(account_name),
+                    frappe.bold(account_type or "(blank)"),
+                )
+            )
+
+        account_party_cache[account_name] = {
+            "party_type": "Employee",
+            "party": ledger.employee,
+        }
+
+        return account_party_cache[account_name]
+
     for row in ledger.details:
 
         if not flt(row.amount):
             continue
 
             # Debit Expense Account
-        je.append(
-            "accounts",
-            {
-                "account": row.expense_account,
-                "party_type": "Employee",
-                "party": ledger.employee,
-                "cost_center": cost_center,
-                "debit_in_account_currency": flt(row.amount),
-                "credit_in_account_currency": 0,
-            },
-        )
+        expense_row = {
+            "account": row.expense_account,
+            "cost_center": cost_center,
+            "debit_in_account_currency": flt(row.amount),
+            "credit_in_account_currency": 0,
+        }
+        expense_row.update(get_party_fields_for_account(row.expense_account))
+        je.append("accounts", expense_row)
 
         # Credit Liability Account
-        je.append(
-            "accounts",
-            {
-                "account": row.liability_account,
-                "party_type": "Employee",
-                "party": ledger.employee,
-                "cost_center": cost_center,
-                "debit_in_account_currency": 0,
-                "credit_in_account_currency": flt(row.amount),
-            },
-        )
+        liability_row = {
+            "account": row.liability_account,
+            "cost_center": cost_center,
+            "debit_in_account_currency": 0,
+            "credit_in_account_currency": flt(row.amount),
+        }
+        liability_row.update(get_party_fields_for_account(row.liability_account))
+        je.append("accounts", liability_row)
 
     # Save Journal Entry
     je.insert(ignore_permissions=True)

@@ -6,6 +6,13 @@
  "engine": "InnoDB",
  "field_order": [
   "accrual_type",
+    "is_employer_gosi",
+    "gosi_employee_category",
+    "gosi_effective_from",
+    "gosi_effective_to",
+    "gosi_employer_rate",
+    "gosi_salary_ceiling",
+    "gosi_salary_components",
   "formula",
   "expense_account",
   "liability_account",
@@ -19,8 +26,47 @@
    "fieldtype": "Select",
    "in_list_view": 1,
    "label": "Accrual Type",
-   "options": "\nEOS\nVacation\nTicket\nIqama\nMedical Insurance\nOther",
+    "options": "\nEOS\nVacation\nTicket\nIqama\nMedical Insurance\nEmployer GOSI\nOther",
    "reqd": 1
+  },
+  {
+    "default": "0",
+    "fieldname": "is_employer_gosi",
+    "fieldtype": "Check",
+    "label": "Is Employer GOSI"
+  },
+  {
+    "fieldname": "gosi_employee_category",
+    "fieldtype": "Data",
+    "label": "GOSI Employee Category"
+  },
+  {
+    "fieldname": "gosi_effective_from",
+    "fieldtype": "Date",
+    "label": "GOSI Effective From"
+  },
+  {
+    "fieldname": "gosi_effective_to",
+    "fieldtype": "Date",
+    "label": "GOSI Effective To"
+  },
+  {
+    "fieldname": "gosi_employer_rate",
+    "fieldtype": "Percent",
+    "label": "GOSI Employer Rate"
+  },
+  {
+    "fieldname": "gosi_salary_ceiling",
+    "fieldtype": "Currency",
+    "label": "GOSI Salary Ceiling"
+  },
+  {
+   "depends_on": "eval:doc.is_employer_gosi",
+   "description": "JSON object or array listing the Salary Components that make up the GOSI salary base.",
+   "fieldname": "gosi_salary_components",
+   "fieldtype": "Code",
+   "label": "GOSI Salary Components",
+   "options": "JSON"
   },
   {
    "fieldname": "formula",

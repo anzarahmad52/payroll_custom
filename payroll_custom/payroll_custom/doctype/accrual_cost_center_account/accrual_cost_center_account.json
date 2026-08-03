@@ -32,7 +32,7 @@
    "fieldtype": "Select",
    "in_list_view": 1,
    "label": "Accrual Type",
-   "options": "\nEOS\nVacation\nTicket\nIqama\nMedical Insurance\nOther",
+    "options": "\nEOS\nVacation\nTicket\nIqama\nMedical Insurance\nEmployer GOSI\nOther",
    "reqd": 1
   },
   {
