@@ -2,6 +2,7 @@ import hashlib
 
 import frappe
 from frappe import _
+from frappe.utils import cint
 from payroll_custom.payroll_custom.utils.accrual import process_salary_slip_accrual
 
 try:
@@ -32,6 +33,28 @@ except Exception:
 
 
 SETTINGS_DOTYPE = "Salary Slip JE Settings"
+
+
+def _is_salary_slip_accrual_enabled():
+	return bool(cint(frappe.db.get_single_value("Accrual Settings", "create_on_salary_slip_submit")))
+
+
+def _ensure_salary_slip_accrual(salary_slip, enabled):
+	if not enabled:
+		return
+
+	ledger_exists = frappe.db.exists(
+		"Employee Accrual Ledger",
+		{"salary_slip": salary_slip.name},
+	)
+	if not ledger_exists:
+		process_salary_slip_accrual(salary_slip)
+		ledger_exists = frappe.db.exists(
+			"Employee Accrual Ledger",
+			{"salary_slip": salary_slip.name},
+		)
+	if not ledger_exists:
+		raise frappe.ValidationError(_("Accrual processing did not create Employee Accrual Ledger"))
 
 
 def _get_settings_doc():
@@ -140,6 +163,7 @@ def _get_employees_including_submitted(filters):
 
 def submit_salary_slips_for_employees_custom(payroll_entry_name, salary_slips, publish_progress=True):
 	payroll_entry = frappe.get_cached_doc("Payroll Entry", payroll_entry_name)
+	require_accrual_ledger = _is_salary_slip_accrual_enabled()
 
 	try:
 		submitted = []
@@ -166,24 +190,7 @@ def submit_salary_slips_for_employees_custom(payroll_entry_name, salary_slips, p
 			else:
 				try:
 					salary_slip.submit()
-
-					ledger_exists = frappe.db.exists(
-						"Employee Accrual Ledger",
-						{"salary_slip": salary_slip.name},
-					)
-
-					if not ledger_exists:
-						process_salary_slip_accrual(salary_slip)
-
-					ledger_exists = frappe.db.exists(
-						"Employee Accrual Ledger",
-						{"salary_slip": salary_slip.name},
-					)
-
-					if not ledger_exists:
-						raise frappe.ValidationError(
-							_("Accrual processing did not create Employee Accrual Ledger")
-						)
+					_ensure_salary_slip_accrual(salary_slip, require_accrual_ledger)
 
 					submitted.append(salary_slip)
 				except Exception as err:
@@ -224,7 +231,11 @@ def submit_salary_slips_for_employees_custom(payroll_entry_name, salary_slips, p
 		if all_submitted:
 			for slip_name in target_slip_names:
 				slip_docstatus = frappe.db.get_value("Salary Slip", slip_name, "docstatus")
-				ledger_exists = frappe.db.exists("Employee Accrual Ledger", {"salary_slip": slip_name})
+				ledger_exists = (
+					frappe.db.exists("Employee Accrual Ledger", {"salary_slip": slip_name})
+					if require_accrual_ledger
+					else True
+				)
 				if slip_docstatus != 1 or not ledger_exists:
 					all_submitted = False
 					if slip_name not in unsubmitted:

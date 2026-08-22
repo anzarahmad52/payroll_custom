@@ -117,7 +117,7 @@ class TestAccrualComponent(unittest.TestCase):
             liability_account="Employer GOSI Payable",
             company="Test Company",
         )
-        accrual_doc = SimpleNamespace(components=[row_2025, row_2026])
+        accrual_doc = SimpleNamespace(company="Test Company", components=[row_2025, row_2026])
         salary_slip = SimpleNamespace(posting_date="2025-12-31", end_date="2025-12-31")
         employee = SimpleNamespace(name="EMP-001", custom_gosi_category="Custom Category A")
 
@@ -244,7 +244,7 @@ class TestAccrualComponent(unittest.TestCase):
             liability_account="200000 - Test Liability",
             company="Test Company",
         )
-        accrual_doc = SimpleNamespace(components=[row_1, row_2])
+        accrual_doc = SimpleNamespace(company="Test Company", components=[row_1, row_2])
         salary_slip = SimpleNamespace(posting_date="2025-12-31", end_date="2025-12-31")
         employee = SimpleNamespace(name="EMP-001", custom_gosi_category="Custom Category A")
 

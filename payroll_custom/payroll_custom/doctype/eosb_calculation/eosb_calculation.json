@@ -31,10 +31,12 @@
   "section_break_accounting",
   "accrued_eos_balance",
   "adjustment_amount",
-  "settlement_amount",
   "column_break_accounting",
   "journal_entry",
   "workflow_status",
+  "section_break_settlement",
+  "settlement_amount",
+  "full_and_final_statement",
   "section_break_remarks",
   "remarks"
  ],
@@ -202,9 +204,20 @@
   {
  "fieldname": "settlement_amount",
  "fieldtype": "Currency",
- "label": "Settlement Amount",
+   "label": "FnF EOSB Payable",
  "read_only": 1
 },
+    {
+     "fieldname": "section_break_settlement",
+     "fieldtype": "Section Break",
+     "label": "Final Settlement"
+    },
+    {
+     "fieldname": "full_and_final_statement",
+     "fieldtype": "Link",
+     "label": "Full and Final Statement",
+     "options": "Full and Final Statement"
+    },
   {
    "fieldname": "column_break_accounting",
    "fieldtype": "Column Break"
@@ -221,7 +234,7 @@
    "fieldname": "workflow_status",
    "fieldtype": "Select",
    "label": "Workflow Status",
-   "options": "Draft\nCalculated\nApproved\nPaid\nCancelled",
+  "options": "Draft\nCalculated\nApproved\nSynced to FnF",
    "read_only": 1
   },
   {
