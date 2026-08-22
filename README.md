@@ -171,6 +171,14 @@ The employee payroll cost center and Employee party are applied. The JE is inser
 
 Salary Slip cancellation finds related accrual ledgers. A submitted linked JE is cancelled through the standard lifecycle. A submitted ledger is cancelled; a Draft ledger is deleted by the current cancellation implementation. Existing Accrual Process Logs are preserved and moved to terminal `Cancelled` status. Cleanup failures propagate so the Salary Slip cancellation transaction can roll back instead of leaving a partial reversal.
 
+## Accrual Management Report
+
+The Accrual Management Report gives business owners and finance managers a read-only view of employee-benefit accruals and the accounting records that support them. Management can review recognized liabilities by employee, company, department, cost center, accrual type, payroll period, Salary Slip, accrual plan, and Journal Entry status without changing payroll or accounting records.
+
+The report shows persisted ledger amounts, configured expense and liability accounts, source documents, ledger and process states, and Journal Entry traceability. Date, employee, organizational, GOSI-category, payroll, accrual-type, and document filters support period-end review and export. Summary totals and charts highlight liability exposure, while the related dashboard and configuration-issues report help identify missing mappings, failed processing, unposted ledgers, reconciliation differences, and other audit exceptions.
+
+Access follows the Employee Accrual Ledger read permission and Frappe user-permission conditions. Cancelled ledgers are excluded from normal active reporting; cancellation history remains available through retained Accrual Process Logs.
+
 ## Salary Slip accounting
 
 Salary Slip accounting is separate from employee-benefit accrual accounting. When a company row in Salary Slip JE Settings has `Enable Slip-wise JE` selected, submitting a Salary Slip creates an employee-level Journal Entry if the slip is submitted and has no existing custom JE reference.

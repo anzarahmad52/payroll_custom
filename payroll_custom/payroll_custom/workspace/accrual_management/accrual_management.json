@@ -1,0 +1,40 @@
+{
+ "charts": [],
+ "content": "[{\"id\":\"accrual-header\",\"type\":\"header\",\"data\":{\"text\":\"<span class=\\\"h4\\\"><b>Accrual Management</b></span>\",\"col\":12}},{\"id\":\"dashboard-shortcut\",\"type\":\"shortcut\",\"data\":{\"shortcut_name\":\"Accrual Dashboard\",\"col\":4}},{\"id\":\"report-shortcut\",\"type\":\"shortcut\",\"data\":{\"shortcut_name\":\"Accrual Management Report\",\"col\":4}},{\"id\":\"issues-shortcut\",\"type\":\"shortcut\",\"data\":{\"shortcut_name\":\"Accrual Configuration Issues\",\"col\":4}}]",
+ "creation": "2026-08-09 00:00:00.000000",
+ "custom_blocks": [],
+ "docstatus": 0,
+ "doctype": "Workspace",
+ "for_user": "",
+ "hide_custom": 0,
+ "icon": "accounting",
+ "idx": 0,
+ "is_hidden": 0,
+ "label": "Accrual Management",
+ "links": [
+  {"hidden": 0, "is_query_report": 0, "label": "Accrual Dashboard", "link_count": 0, "link_to": "accrual-dashboard", "link_type": "Page", "onboard": 0, "type": "Link"},
+  {"hidden": 0, "is_query_report": 1, "label": "Accrual Management Report", "link_count": 0, "link_to": "Accrual Management Report", "link_type": "Report", "onboard": 0, "type": "Link"},
+  {"hidden": 0, "is_query_report": 1, "label": "Accrual Configuration Issues", "link_count": 0, "link_to": "Accrual Configuration Issues", "link_type": "Report", "onboard": 0, "type": "Link"},
+  {"hidden": 0, "is_query_report": 0, "label": "Employee Accrual Ledger", "link_count": 0, "link_to": "Employee Accrual Ledger", "link_type": "DocType", "onboard": 0, "type": "Link"},
+  {"hidden": 0, "is_query_report": 0, "label": "Accrual Advance", "link_count": 0, "link_to": "Accrual Advance", "link_type": "DocType", "onboard": 0, "type": "Link"},
+  {"hidden": 0, "is_query_report": 0, "label": "Accrual Settings", "link_count": 0, "link_to": "Accrual Settings", "link_type": "DocType", "onboard": 0, "type": "Link"}
+ ],
+ "modified": "2026-08-09 00:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Payroll Custom",
+ "name": "Accrual Management",
+ "number_cards": [],
+ "owner": "Administrator",
+ "parent_page": "",
+ "public": 1,
+ "quick_lists": [],
+ "restrict_to_domain": "",
+ "roles": [{"role": "System Manager"}],
+ "sequence_id": 30.0,
+ "shortcuts": [
+  {"color": "Green", "label": "Accrual Dashboard", "link_to": "accrual-dashboard", "type": "Page"},
+  {"color": "Blue", "label": "Accrual Management Report", "link_to": "Accrual Management Report", "type": "Report"},
+  {"color": "Orange", "label": "Accrual Configuration Issues", "link_to": "Accrual Configuration Issues", "type": "Report"}
+ ],
+ "title": "Accrual Management"
+}
