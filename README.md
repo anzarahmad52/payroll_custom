@@ -1,223 +1,289 @@
 # Payroll Custom
 
-Payroll Custom is a Frappe/ERPNext app that extends HRMS payroll flows for:
+Payroll Custom is an independent Frappe application that extends ERPNext and HRMS payroll with configurable accruals, Saudi employee-benefit workflows, End of Service Benefits (EOSB), and advanced Full and Final (FnF) settlement automation.
 
-- salary slip wise Journal Entry posting
-- accrual ledger + accrual JE processing
-- payroll-entry bulk submission hardening
-- sponsorship-based payroll controls
-- formula-driven accrual calculations with employee-based variables
+The app integrates with standard document lifecycles rather than replacing them. Runtime decisions are driven by employee, company, Salary Component, cost-center, and account configuration; production identifiers and ledger accounts are not embedded as business rules.
 
-The app is designed to stay compatible with ERPNext/Frappe v15 style architecture while avoiding direct core rewrites.
+> Payroll Custom is not an official Frappe, ERPNext, or HRMS product.
 
-## Compatibility
+## Overview
 
-- Frappe Framework: v15
-- ERPNext: v15
-- HRMS: compatible with HRMS payroll doctype structure (fallback imports included where applicable)
+The application combines payroll hooks and a narrow Payroll Entry extension, a configurable accrual engine, EOSB calculation and accounting services, and authenticated Draft-only FnF automation. Its design emphasizes lifecycle integration, account safety, source traceability, deterministic reconciliation, and minimal standard-system overrides. It does not modify standard application source files.
 
-## Core Architecture
+## Core features
 
-### 1) Payroll Entry Override
+### Payroll accrual engine
 
-File: payroll_custom/payroll/override_payroll_entry.py
+Salary Slip submission can create an Employee Accrual Ledger with Employee Accrual Ledger Detail rows. Processing is controlled by Accrual Settings and an active company-specific Accrual Advance containing Accrual Component rules.
 
-`CustomPayrollEntry` extends the Payroll Entry server controller and adds:
+Supported accrual categories are EOS, Vacation, Ticket, Iqama, Medical Insurance, Employer GOSI, and Other. Accrual Formula supports `Fixed Amount`, `Percentage`, and restricted `Expression` modes. Expressions receive a controlled context containing salary values, service duration, contract information, employee attributes, configured benefit amounts, and Salary Component values.
 
-- safe bulk Salary Slip submission handling with savepoints
-- explicit accrual validation after each Salary Slip submit
-- robust per-slip failure collection and status reporting
-- fallback employee loading for already-payrolled periods (non-blocking UX)
-- optional sponsorship-based employee exclusion
-- conditional skip of standard bulk accrual JE when slip-wise JE is enabled
+Account resolution uses active Accrual Cost Center Account mappings, with validated component defaults where supported. Expense and liability accounts must belong to the applicable company and satisfy ledger-account checks. Accrual Settings separately control processing, Salary Slip submission integration, Journal Entry creation, automatic submission, duplicate policy, naming, and remarks.
 
-Key functions:
+Cancellation follows standard document lifecycle operations: linked accrual Journal Entries are cancelled where applicable and the accrual ledger follows its cancellation path. Process logs record success, failure, and cancellation.
 
-- `submit_salary_slips_for_employees_custom(payroll_entry_name, salary_slips, publish_progress=True)`
-- `CustomPayrollEntry.fill_employee_details()`
-- `CustomPayrollEntry.submit_salary_slips()`
-- `CustomPayrollEntry.make_accrual_jv_entry(submitted_salary_slips=None)`
-- `is_slip_wise_je_enabled_for_company(company)`
+### Salary Slip Journal Entries and Payroll Entry
 
-### 2) Salary Slip Wise Journal Entry
+Optional Salary Slip-wise Journal Entries resolve the employee payroll cost center and company-specific Salary Component accounts. Salary Slip JE Settings and company rules control activation. Submit and cancel hooks use standard accounting lifecycles and fail closed on unsafe account configuration.
 
-File: payroll_custom/payroll/slip_je.py
+The Payroll Entry extension adds safer bulk Salary Slip submission, per-slip failure reporting, and an accrual completion gate. It can skip the standard bulk payroll accrual Journal Entry when slip-wise posting is enabled. Sponsorship Settings can enforce configured eligibility rules during Salary Structure Assignment and Salary Slip processing.
 
-On Salary Slip submit/cancel, this module creates/reverses employee-level Journal Entries.
+## Employer GOSI accrual
 
-Highlights:
+Employer GOSI is configurable rather than a fixed rate in code. Rules can define employee category, effective dates, employer rate, salary ceiling, included Salary Components, formula, and accounts.
 
-- strict employee payroll cost center resolution
-- strict salary component account mapping per cost center
-- account safety validation (non-group, non-stock)
-- voucher type set to `Payroll Entry`
+At payroll time, the engine selects exactly one active rule for the employee category and effective date, evaluates the configured component base, applies the ceiling, and passes the resulting base and rate to the formula. Missing categories, incomplete rules, invalid accounts, and overlapping rules fail closed. Installed formula templates do not overwrite administrator configuration, and historical ledger amounts are not retrospectively recalculated.
 
-Key functions:
+## EOSB — End of Service Benefits
 
-- `create_salary_slip_journal_entry(doc, method=None)`
-- `cancel_salary_slip_journal_entry(doc, method=None)`
+EOSB Calculation has a controlled lifecycle:
 
-### 3) Accrual Engine and Accrual Journal Entry
+```text
+Draft -> Calculated -> Approved -> Synced to FnF
+                              \
+                               -> controlled reset to Calculated
+```
 
-File: payroll_custom/payroll_custom/utils/accrual.py
+The controller validates employee and company scope, dates, termination reason and type, optional Employee Separation, salary configuration, and active-calculation uniqueness. Unsupported or inconsistent termination reasons fail closed. Calendar service is stored as years, months, and days. Approved financial values are frozen until controlled reset.
 
-Implements accrual posting workflow driven by Accrual Advance and Accrual Formula.
+### Contractual wage basis
 
-Flow:
+EOSB does **not** use prorated final-period Salary Slip earnings as its wage basis. The certified path is:
 
-1. Salary Slip submit triggers `process_salary_slip_accrual`.
-2. Employee Accrual Ledger is created (idempotent check included).
-3. Accrual details are evaluated from formula expressions.
-4. Accrual JE is created with voucher type `Accrual Entry`.
-5. Process log is recorded for success/failure/cancel paths.
+```text
+effective submitted Salary Structure Assignment
+        -> active submitted Salary Structure
+        -> configured EOSB earning components
+        -> evaluated contractual monthly values
+        -> EOSB salary
+        -> service and entitlement formula
+        -> final_eos_amount
+```
 
-Key formula variables available to `safe_eval` include:
+EOSB Settings must include at least one enabled earning component. Duplicate, disabled, missing, or deduction components are rejected. The effective assignment, structure, component amounts, and final result remain traceable.
 
-- `full_salary`, `eos_salary`, `gross_salary`, `net_pay`, `base_salary`
-- `service_years`, `service_months`, `service_days`
-- `contract_years` (from employee `custom_tunover_of_contract`)
-- `nationality` (from employee `custom_nationality`)
-- `ticket_amount`, `iqama_amount`, `medical_amount`
+### Accounting and FnF synchronization
 
-Key functions:
+EOSB Settings configure processing, included Salary Components, optional Journal Entry creation/submission, expense and liability accounts, and the remark template. On approval, an optional true-up Journal Entry records the difference between final EOSB and the approved accrued EOS balance. Account, company, cost center, amount, and template validation occurs before creation; zero adjustments create no entry, and existing linked entries are reused.
 
-- `process_salary_slip_accrual(doc, method=None)`
-- `create_employee_accrual_ledger(salary_slip, accrual_advance)`
-- `calculate_accruals(ledger, salary_slip, accrual_advance)`
-- `get_formula_amount(formula_name, salary_slip)`
-- `get_accrual_accounts(...)`
-- `create_accrual_journal_entry(ledger)`
-- `cancel_salary_slip_accrual(doc, method=None)`
-- `create_accrual_process_log(...)`
+An approved calculation can synchronize `final_eos_amount` to a matching Draft FnF. The payable retains its source DocType and document; neither accrued balance nor true-up adjustment replaces the final entitlement. Duplicate or competing sources are rejected. A read-only settlement overview exposes standard FnF rows, allocated assets, accrued EOS details, and recoverable advances without posting accounting.
 
-### 4) Sponsorship Validation Controls
+## Advanced Full and Final settlement
 
-File: payroll_custom/payroll_custom/utils/sponsorship.py
+The Full and Final client extension provides:
 
-Adds blocking rules for supplier-sponsored employees when enabled from Sponsorship Settings.
+- **Build Settlement** — discovers sources, reconciles automation-owned rows, invokes standard asset discovery, saves the Draft statement, and returns readiness.
+- **Review Settlement Items** — validates and totals the current settlement without mutation.
+- **Refresh Settlement** — repeats deterministic source discovery and reconciliation.
 
-Key functions:
+| Source | Side | Status |
+|---|---|---|
+| Withheld Salary Slip net pay | Payable | Supported and certified |
+| Approved EOSB Calculation | Payable | Supported and certified |
+| Submitted Leave Encashment | Payable | Supported and certified |
+| Paid, unclaimed Employee Advance | Receivable | Logic certified; live payment environment-blocked |
+| Standard allocated Asset rows | Return/recovery | Implemented; live Asset UAT pending |
+| Outstanding Loan | Receivable | Conditional on optional Lending app |
 
-- `validate_salary_structure_assignment(doc, method=None)`
-- `validate_salary_slip(doc, method=None)`
+Automation-owned rows are keyed by source DocType and source document. They record component, source, amount, account, status, and an ownership marker. Repeated builds update the same rows, remove stale automation-owned rows, reject duplicates, and preserve unrelated manual rows.
 
-### 5) Dashboard Extension
+Readiness checks employee/company scope, Employee Separation, payroll cost center, competing active FnF statements, approved EOSB, and pending standard asset returns. Build and Refresh never submit the FnF.
 
-File: payroll_custom/payroll_custom/overrides/dashboard_overrides.py
+## Final salary and Salary Withholding
 
-Extends Payroll Entry connections to include Employee Accrual Ledger when field availability supports it.
+Final salary uses standard HRMS Salary Withholding and withheld Salary Slip behavior. Payroll Custom discovers `Withheld` Salary Slips and obtains their account and `net_pay` through the standard HRMS FnF service.
 
-Key function:
+Components configured with **Depends on Payment Days** can be prorated by standard payroll processing for a partial final period. This differs deliberately from EOSB:
 
-- `get_dashboard_for_payroll_entry(data)`
+- **Final salary:** may be prorated by payment days and component configuration.
+- **EOSB wage:** uses contractual monthly values from the effective Salary Structure Assignment and configured EOSB components.
 
-### 6) Voucher Type Metadata Extension
+## Leave Encashment integration
 
-File: payroll_custom/payroll_custom/utils/journal_entry.py
+```text
+submitted Leave Encashment
+        -> exactly one submitted Additional Salary
+        -> company-specific Salary Component Account
+        -> traceable FnF payable
+```
 
-Ensures Journal Entry `voucher_type` options include:
+The amounts must match and be positive. Missing, duplicate, draft, cancelled, cross-employee, cross-company, or unmapped sources fail closed.
 
-- `Payroll Entry`
-- `Accrual Entry`
+## Employee Advance integration
 
-Key function:
+```text
+Employee Advance
+        -> standard Payment Entry
+        -> unified or legacy advance ledger references
+        -> paid / claimed / returned values
+        -> recoverable balance
+        -> FnF receivable
+```
 
-- `ensure_journal_entry_voucher_types()`
+Recoverable value is `paid_amount - claimed_amount - return_amount`; only positive balances from submitted, employee- and company-scoped advances are included. Payroll Custom does not manually assign `paid_amount` or status.
 
-## Hook Map
+A narrow compatibility layer registers Employee Advance under the hook consumed by installed ERPNext, extends the standard HRMS controller only for unified/legacy ledger reconciliation, and bridges Payment Entry submit/cancel events. Duplicate references reconcile once. Live payment certification is currently blocked by the environment issue documented below.
 
-File: payroll_custom/hooks.py
+## Asset and Loan settlement
 
-### Controller Overrides
+Build and Refresh call the standard HRMS asset-discovery method. Payroll Custom does not invent asset values or choose depreciation accounts. Owned assets awaiting return block readiness; configured recovery costs contribute to receivables. The integration is implemented and unit-tested, while controlled live Asset UAT remains pending.
 
-- `override_doctype_class`
-	- Payroll Entry -> `payroll_custom.payroll.override_payroll_entry.CustomPayrollEntry`
+Loan discovery runs only when the optional `lending` app and Loan DocType exist. Open submitted employee loans are company-scoped and their positive outstanding balance becomes a receivable. Without Lending, Loan settlement is not applicable.
 
-### Dashboard Overrides
+## Accounting safety
 
-- `override_doctype_dashboards`
-	- Payroll Entry -> `payroll_custom.payroll_custom.overrides.dashboard_overrides.get_dashboard_for_payroll_entry`
+- Build and Refresh require write permission and mutate only Draft FnF statements; Review requires read permission and Guest access is rejected.
+- Accounting creation and submission controls are separate.
+- Accounts are checked for company, root type, enabled state, and ledger suitability.
+- Employee payroll cost center validation is fail-closed.
+- Settlement rows retain exact source and account traceability.
+- Advance values remain ledger-derived.
+- Reconciliation failures participate in normal transaction rollback.
+- Cancellation uses standard reversal lifecycles, not deletion-based accounting reversal.
 
-### Salary Slip Events
+These controls do not replace organization-specific permissions, accounting policy, backups, review, and controlled acceptance testing.
 
-- `before_insert`
-	- `payroll_custom.payroll_custom.utils.sponsorship.validate_salary_slip`
-- `on_submit`
-	- `payroll_custom.payroll.slip_je.create_salary_slip_journal_entry`
-	- `payroll_custom.payroll_custom.utils.accrual.process_salary_slip_accrual`
-- `on_cancel`
-	- `payroll_custom.payroll.slip_je.cancel_salary_slip_journal_entry`
-	- `payroll_custom.payroll_custom.utils.accrual.cancel_salary_slip_accrual`
+## Idempotency
 
-### Salary Structure Assignment Events
+Build and Refresh identify managed rows by `(reference_document_type, reference_document)`. Reconciliation rejects duplicates, updates matching rows, reuses appropriate empty standard placeholders, creates only missing rows, removes only stale rows bearing the automation marker, and preserves unrelated manual rows. Repeated Refresh with unchanged sources therefore produces the same composition and totals.
 
-- `validate`
-	- `payroll_custom.payroll_custom.utils.sponsorship.validate_salary_structure_assignment`
+## Permissions and security
 
-### Install/Migrate Hooks
+Verified server-side protections include authenticated FnF methods, standard document permission checks, Draft-only mutation, employee/company consistency, status-scoped source queries, duplicate prevention, and immutable approved EOSB values until controlled reset. Client buttons are convenience controls, not the security boundary.
 
-- `after_install`
-	- `payroll_custom.payroll_custom.utils.journal_entry.ensure_journal_entry_voucher_types`
-- `after_migrate`
-	- `payroll_custom.payroll_custom.utils.journal_entry.ensure_journal_entry_voucher_types`
+## Compatibility layer
 
-## Main DocTypes in this App
+ERPNext and HRMS v15 installations can differ in advance-payment hook names and ledger references. Payroll Custom supports the unified `advance_payment_doctypes` hook, unified and legacy GL references, Payment Entry submit/cancel reconciliation, and ledger-derived Employee Advance totals.
 
-- Accrual Advance
-- Accrual Component
-- Accrual Cost Center Account
-- Accrual Formula
-- Accrual Process Log
-- Accrual Settings
-- Employee Accrual Ledger
-- Employee Accrual Ledger Detail
-- EOSB Calculation
-- EOSB Salary Component
-- EOSB Settings
-- Salary Component Cost Center Account
-- Salary Slip JE Company Rule
-- Salary Slip JE Settings
-- Sponsorship Settings
+The standard Payment Entry controller is not overridden. The Employee Advance extension inherits HRMS and changes only the reconciliation boundary. Standard Frappe, ERPNext, and HRMS source files are not modified.
+
+## Architecture
+
+```text
+Salary Structure Assignment                 Accrual configuration
+             |                                      |
+             +--> Salary Slip ----------------------+--> Accrual Ledger
+             |         |                                     |
+             |         +--> withholding                      +--> optional JE
+             |         +--> optional slip JE
+             |
+             +--> contractual components --> EOSB Calculation --> optional true-up JE
+                                                    |
+Employee Separation -------------------------------+-------------+
+Withheld Salary Slip --------------------------------------------+
+Leave Encashment + Additional Salary ----------------------------+--> Draft FnF
+Employee Advance + standard ledgers -----------------------------+     |
+Optional Loan ---------------------------------------------------+     +--> Review
+Standard HRMS Asset allocation ----------------------------------+     +--> Refresh
+                                                                       +--> separately
+                                                                            authorized lifecycle
+```
+
+## FnF settlement flow
+
+```text
+Employee Separation
+        -> supported source documents
+        -> Build Settlement
+        -> Review Settlement Items
+        -> Refresh / reconcile
+        -> Draft Full and Final Statement
+        -> separately authorized standard submission/accounting lifecycle
+```
+
+## Configuration
+
+- **EOSB Settings:** contractual earning components, processing, true-up controls, accounts, and remark template.
+- **Accrual Settings / Accrual Advance:** processing stages and active company component rules.
+- **Accrual Cost Center Account:** company, cost center, advance, and accrual-type account mappings.
+- **Salary Slip JE Settings:** global and company activation for slip-wise posting.
+- **Salary Component accounts:** standard company mappings required by payroll and Leave Encashment.
+
+Validate configuration in a non-operational site before enabling automatic Journal Entry submission.
 
 ## Installation
 
-From your bench:
+The app requires a compatible Frappe bench with ERPNext and HRMS installed.
 
 ```bash
+cd frappe-bench
 bench get-app https://github.com/anzarahmad52/payroll_custom.git
-bench --site <your-site> install-app payroll_custom
-bench --site <your-site> migrate
-bench --site <your-site> clear-cache
+bench --site <site-name> install-app payroll_custom
+bench --site <site-name> migrate
+bench --site <site-name> clear-cache
+bench restart
 ```
 
-## Development Validation
+## Upgrade
 
-Recommended checks:
+Back up the site and review release changes first:
+
+```bash
+cd frappe-bench/apps/payroll_custom
+git pull --ff-only
+cd ../..
+bench --site <site-name> migrate
+bench --site <site-name> clear-cache
+bench restart
+```
+
+Use the process-management approach appropriate to the bench environment.
+
+## Testing
+
+Committed tests cover accrual processing, Employer GOSI, Payroll Entry gates, EOSB calculation and lifecycle, FnF automation, permissions, traceability, and Employee Advance compatibility.
+
+From the bench directory:
+
+```bash
+test_modules=$(git -C apps/payroll_custom ls-files \
+  'payroll_custom/**/test_*.py' | sed 's#/#.#g; s#\.py$##')
+./env/bin/python -m unittest ${test_modules}
+```
+
+The current committed direct suite contains 222 tests and passes at this revision.
+
+Static validation includes:
 
 ```bash
 cd apps/payroll_custom
-python3 -m compileall payroll_custom
+python3 -m compileall -q payroll_custom
+git diff --check
 ```
 
-And from bench root, validate app imports if needed:
+JavaScript and DocType JSON should also be parsed with their respective runtimes. See the certification table for this revision's reproduced result.
 
-```bash
-./env/bin/python - <<'PY'
-import sys
-sys.path.insert(0, 'apps')
-import payroll_custom.hooks
-import payroll_custom.payroll.override_payroll_entry
-import payroll_custom.payroll_custom.utils.accrual
-print('imports_ok')
-PY
-```
+## Repository safety and configuration discipline
 
-## Notes
+Production runtime code contains no employee-specific rules, company-specific business decisions, UAT document identifiers, or production account-number constants. Accounts, components, rates, ceilings, dates, and scope come from configuration and standard transaction context. Fixtures and tests may contain synthetic values.
 
-- Keep formula expressions business-focused inside Accrual Formula documents.
-- Keep app-level logic idempotent for submit/cancel flows.
-- Avoid direct edits in ERPNext/HRMS core when extending payroll behavior.
+## Current certification status
+
+| Capability | Status |
+|---|---|
+| EOSB core and lifecycle | PASS |
+| Contractual EOSB wage basis | PASS |
+| EOSB to Draft FnF | PASS |
+| Final salary proration integration | PASS |
+| Salary withholding integration | PASS |
+| Leave Encashment integration | PASS |
+| Multi-source Salary/EOSB/Leave | PASS |
+| Employee Advance logic | PASS |
+| Employee Advance live payment lifecycle | BLOCKED — environment schema alignment |
+| Standard Asset integration | IMPLEMENTED — live UAT pending |
+| Loan settlement | OPTIONAL — requires Lending |
+| FnF idempotency and traceability | PASS |
+| Server-side permission tests | PASS |
+| Authenticated browser UAT | PENDING |
+| EOSB live accounting UAT | PENDING |
+| Production readiness | NOT DECLARED |
+
+## Known environment compatibility issue
+
+One target environment exposed a version/schema mismatch during controlled Employee Advance Payment Entry certification. Installed ERPNext expected unified GL reference fields named `advance_voucher_type` and `advance_voucher_no`, while the live GL Entry database table did not contain them.
+
+The transaction rolled back safely; Payroll Custom did not fabricate ledger state or manually update the advance. Live payment certification remains blocked for an affected environment until administrators complete proper Frappe/ERPNext/HRMS version and schema alignment through supported migration procedures. Database columns must not be added manually.
 
 ## License
 
-MIT
+This project is distributed under the terms in [license.txt](license.txt).
