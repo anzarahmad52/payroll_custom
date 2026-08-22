@@ -104,7 +104,9 @@ def create_employee_accrual_ledger(salary_slip, accrual_advance):
     ledger.employee = salary_slip.employee
     ledger.company = salary_slip.company
     ledger.salary_slip = salary_slip.name
+    ledger.salary_slip_reference = salary_slip.name
     ledger.payroll_entry = salary_slip.payroll_entry
+    ledger.payroll_entry_reference = salary_slip.payroll_entry
     ledger.accrual_advance = accrual_advance
     ledger.posting_date = salary_slip.posting_date
 
@@ -852,6 +854,17 @@ def cancel_salary_slip_accrual(doc, method=None):
                 journal_entry.cancel()
 
         if ledger.docstatus == 1:
+            # Submitted ledgers are retained as cancelled audit records. Move
+            # the source name to a non-Link field before cancellation so the
+            # standard Payroll Entry flow can delete its cancelled Salary Slip.
+            ledger.salary_slip_reference = ledger.salary_slip or slip_name
+            ledger.salary_slip = None
+            ledger.payroll_entry_reference = (
+                getattr(ledger, "payroll_entry", None)
+                or getattr(ledger, "payroll_entry_reference", None)
+            )
+            ledger.payroll_entry = None
+            ledger.save(ignore_permissions=True)
             ledger.cancel()
         elif ledger.docstatus == 0:
             ledger.delete()
@@ -870,19 +883,11 @@ def cancel_salary_slip_accrual(doc, method=None):
         if not frappe.db.exists("Accrual Process Log", log_name):
             continue
         process_log = frappe.get_doc("Accrual Process Log", log_name)
+        process_log.salary_slip_reference = process_log.salary_slip or slip_name
+        process_log.salary_slip = None
         process_log.status = "Cancelled"
         process_log.message = "Salary Slip cancelled. Accrual reversed."
         process_log.save(ignore_permissions=True)
-
-    # Frappe runs on_cancel before checking active backlinks. Process logs are
-    # non-submittable audit records, so preserve them in a terminal state and
-    # narrowly ignore only this handled custom DocType during the final Salary
-    # Slip backlink check. Do not weaken link checks for any other document.
-    if process_logs:
-        ignored = list(getattr(doc, "ignore_linked_doctypes", None) or [])
-        if "Accrual Process Log" not in ignored:
-            ignored.append("Accrual Process Log")
-        doc.ignore_linked_doctypes = ignored
 
 
 def create_accrual_journal_entry(ledger):
@@ -995,6 +1000,7 @@ def create_accrual_process_log(
     log = frappe.new_doc("Accrual Process Log")
 
     log.salary_slip = salary_slip
+    log.salary_slip_reference = salary_slip
     log.employee = employee
     log.accrual_advance = accrual_advance
     log.status = status

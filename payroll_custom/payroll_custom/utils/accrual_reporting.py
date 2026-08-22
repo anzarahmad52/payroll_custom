@@ -218,10 +218,11 @@ def get_current_gosi_rates(filters):
 
 
 def _count_failed_logs(filters):
+	salary_slip_source = "COALESCE(NULLIF(process.salary_slip, ''), process.salary_slip_reference)"
 	conditions = [
 		"process.status = 'Failed'",
 		get_permission_condition("Accrual Process Log", "process.name"),
-		get_permission_condition("Salary Slip", "process.salary_slip"),
+		get_permission_condition("Salary Slip", salary_slip_source),
 	]
 	values = {}
 	if filters.get("company"):
@@ -239,7 +240,7 @@ def _count_failed_logs(filters):
 	return cint(
 		frappe.db.sql(
 			f"SELECT COUNT(*) FROM `tabAccrual Process Log` process "
-			f"LEFT JOIN `tabSalary Slip` salary_slip ON salary_slip.name = process.salary_slip "
+			f"LEFT JOIN `tabSalary Slip` salary_slip ON salary_slip.name = {salary_slip_source} "
 			f"WHERE {' AND '.join(conditions)}",
 			values,
 		)[0][0]
@@ -820,7 +821,8 @@ def _failed_process_logs(filters):
 		conditions.append("DATE(processed_on) <= %(process_to_date)s")
 		values["process_to_date"] = getdate(filters.to_date)
 	rows = frappe.db.sql(
-		f"SELECT name, employee, salary_slip, message FROM `tabAccrual Process Log` WHERE {' AND '.join(conditions)} LIMIT 250",
+		f"SELECT name, employee, COALESCE(NULLIF(salary_slip, ''), salary_slip_reference) AS salary_slip, message "
+		f"FROM `tabAccrual Process Log` WHERE {' AND '.join(conditions)} LIMIT 250",
 		values,
 		as_dict=True,
 	)

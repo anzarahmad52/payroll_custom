@@ -6,6 +6,7 @@
  "engine": "InnoDB",
  "field_order": [
   "salary_slip",
+  "salary_slip_reference",
   "employee",
   "accrual_advance",
   "column_break_1",
@@ -21,8 +22,14 @@
    "fieldtype": "Link",
    "in_list_view": 1,
    "label": "Salary Slip",
-   "options": "Salary Slip",
-   "reqd": 1
+   "options": "Salary Slip"
+  },
+  {
+   "fieldname": "salary_slip_reference",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "Salary Slip Reference",
+   "read_only": 1
   },
   {
    "fieldname": "employee",

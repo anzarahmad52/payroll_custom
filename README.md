@@ -169,7 +169,7 @@ The employee payroll cost center and Employee party are applied. The JE is inser
 
 ### Cancellation behavior
 
-Salary Slip cancellation finds related accrual ledgers. A submitted linked JE is cancelled through the standard lifecycle. A submitted ledger is cancelled; a Draft ledger is deleted by the current cancellation implementation. Existing Accrual Process Logs are preserved and moved to terminal `Cancelled` status. Cleanup failures propagate so the Salary Slip cancellation transaction can roll back instead of leaving a partial reversal.
+Salary Slip cancellation finds related accrual ledgers. A submitted linked JE is cancelled through the standard lifecycle. A submitted ledger is retained and cancelled; a legacy Draft ledger is deleted. Before standard HRMS deletes a cancelled Salary Slip during Payroll Entry cancellation, retained ledgers and Process Logs preserve its name in a read-only reference field and clear the active Link backlink. Retained ledgers similarly preserve and clear their Payroll Entry Link so normal validation does not reject the already-cancelled parent. Existing Process Logs are retained and moved to terminal `Cancelled` status; no replacement log is created. Cleanup failures propagate so the Payroll Entry cancellation transaction can roll back instead of leaving a partial reversal.
 
 ## Accrual Management Report
 

@@ -11,7 +11,9 @@
 "company",
 "accrual_advance",
 "salary_slip",
+"salary_slip_reference",
 "payroll_entry",
+"payroll_entry_reference",
 "posting_date",
 "posting_month",
 "total_accrual_amount",
@@ -54,16 +56,32 @@
 "reqd": 1
 },
 {
+"allow_on_submit": 1,
 "fieldname": "salary_slip",
 "fieldtype": "Link",
 "label": "Salary Slip",
 "options": "Salary Slip"
 },
 {
+"allow_on_submit": 1,
+"fieldname": "salary_slip_reference",
+"fieldtype": "Data",
+"label": "Salary Slip Reference",
+"read_only": 1
+},
+{
+"allow_on_submit": 1,
 "fieldname": "payroll_entry",
 "fieldtype": "Link",
 "label": "Payroll Entry",
 "options": "Payroll Entry",
+"read_only": 1
+},
+{
+"allow_on_submit": 1,
+"fieldname": "payroll_entry_reference",
+"fieldtype": "Data",
+"label": "Payroll Entry Reference",
 "read_only": 1
 },
 {
