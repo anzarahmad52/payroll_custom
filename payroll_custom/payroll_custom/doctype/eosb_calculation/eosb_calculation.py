@@ -1,6 +1,7 @@
 # /payroll_custom/payroll_custom/doctype/eosb_calculation/eosb_calculation.py
 
 import calendar
+import json
 import math
 from collections.abc import Mapping
 from datetime import timedelta
@@ -10,9 +11,10 @@ from numbers import Real
 import frappe
 from frappe import _
 from dateutil.relativedelta import relativedelta
+from erpnext.setup.utils import get_exchange_rate
 
 from frappe.model.document import Document
-from frappe.utils import getdate
+from frappe.utils import flt, getdate
 
 from payroll_custom.payroll_custom.doctype.eosb_settings.eosb_settings import validate_eosb_settings
 
@@ -93,6 +95,10 @@ EOSB_FINANCIAL_FIELDS = (
     "termination_type",
     "reason_for_termination",
     "last_salary_slip",
+    "salary_basis_effective_date",
+    "salary_structure_assignment",
+    "salary_structure",
+    "salary_basis_details",
     "service_years",
     "service_months",
     "service_days",
@@ -131,6 +137,133 @@ SUPPORTED_TERMINATION_REASONS = {
     "Article 80 Termination",
     *FULL_ENTITLEMENT_REASONS,
 }
+
+
+def _get_effective_salary_structure_assignment(employee, company, effective_date):
+    assignments = frappe.get_all(
+        "Salary Structure Assignment",
+        filters={
+            "employee": employee,
+            "company": company,
+            "docstatus": 1,
+            "from_date": ("<=", effective_date),
+        },
+        fields=["name", "from_date"],
+        order_by="from_date desc, name desc",
+        limit_page_length=2,
+    )
+    if not assignments:
+        frappe.throw(
+            _(
+                "No submitted Salary Structure Assignment exists for Employee {0}, "
+                "Company {1}, effective on {2}."
+            ).format(employee, company, effective_date)
+        )
+
+    latest_date = getdate(assignments[0].from_date)
+    latest = [row.name for row in assignments if getdate(row.from_date) == latest_date]
+    if len(latest) != 1:
+        frappe.throw(
+            _(
+                "Employee {0} has multiple submitted Salary Structure Assignments effective from {1}: {2}."
+            ).format(employee, latest_date, ", ".join(sorted(latest)))
+        )
+
+    assignment = frappe.get_doc("Salary Structure Assignment", latest[0])
+    if assignment.employee != employee or assignment.company != company:
+        frappe.throw(_("Resolved Salary Structure Assignment does not match the EOSB employee and company."))
+    return assignment
+
+
+def _evaluate_contractual_salary_components(employee, company, effective_date, assignment, components):
+    structure = frappe.get_doc("Salary Structure", assignment.salary_structure)
+    if structure.docstatus != 1 or getattr(structure, "is_active", None) != "Yes":
+        frappe.throw(_("Salary Structure {0} must be submitted and active.").format(structure.name))
+    if structure.company != company:
+        frappe.throw(
+            _("Salary Structure {0} belongs to company {1}, not {2}.").format(
+                structure.name, structure.company, company
+            )
+        )
+    if getattr(structure, "payroll_frequency", None) != "Monthly":
+        frappe.throw(
+            _("Salary Structure {0} must use Monthly payroll frequency for the EOSB monthly wage basis.").format(
+                structure.name
+            )
+        )
+
+    structure_components = [row.salary_component for row in structure.earnings]
+    missing = [component for component in components if component not in structure_components]
+    if missing:
+        frappe.throw(
+            _(
+                "Salary Structure {0} cannot resolve configured EOSB Salary Components: {1}. "
+                "Update EOSB Settings or the effective Salary Structure before recalculating."
+            ).format(structure.name, ", ".join(missing))
+        )
+
+    preview = frappe.new_doc("Salary Slip")
+    preview.employee = employee
+    preview.company = company
+    preview.salary_structure = structure.name
+    preview.start_date = effective_date
+    preview.end_date = effective_date
+    preview.total_working_days = 1
+    preview.payment_days = 1
+    preview.exchange_rate = 1
+    preview._salary_structure_assignment = frappe._dict(assignment.as_dict())
+    preview._salary_structure_doc = structure
+    preview.add_structure_components("earnings")
+
+    company_currency = frappe.get_cached_value("Company", company, "default_currency")
+    assignment_currency = assignment.currency or structure.currency or company_currency
+    if not company_currency or not assignment_currency:
+        frappe.throw(_("Unable to resolve currencies for Salary Structure Assignment {0}.").format(assignment.name))
+    exchange_rate = 1
+    if assignment_currency != company_currency:
+        exchange_rate = get_exchange_rate(assignment_currency, company_currency, effective_date)
+        if not isinstance(exchange_rate, Real) or isinstance(exchange_rate, bool) or not math.isfinite(exchange_rate) or exchange_rate <= 0:
+            frappe.throw(
+                _("Unable to resolve a valid exchange rate from {0} to {1} on {2}.").format(
+                    assignment_currency, company_currency, effective_date
+                )
+            )
+
+    evaluated = {}
+    for row in preview.earnings:
+        if row.salary_component not in components:
+            continue
+        if row.salary_component in evaluated:
+            frappe.throw(
+                _("Salary Structure {0} produced duplicate EOSB Salary Component {1}.").format(
+                    structure.name, row.salary_component
+                )
+            )
+        amount = row.default_amount if row.default_amount is not None else row.amount
+        if not isinstance(amount, Real) or isinstance(amount, bool) or not math.isfinite(amount):
+            frappe.throw(
+                _("Salary Structure {0} produced an invalid amount for EOSB Salary Component {1}.").format(
+                    structure.name, row.salary_component
+                )
+            )
+        evaluated[row.salary_component] = flt(amount) * exchange_rate
+
+    unresolved = [component for component in components if component not in evaluated]
+    if unresolved:
+        frappe.throw(
+            _(
+                "Salary Structure {0} did not produce applicable amounts for configured EOSB Salary Components: {1}."
+            ).format(structure.name, ", ".join(unresolved))
+        )
+
+    total = round(sum(evaluated.values()), 2)
+    if total <= 0:
+        frappe.throw(
+            _("Contractual EOSB wage resolved from Salary Structure {0} must be greater than zero.").format(
+                structure.name
+            )
+        )
+    return structure, evaluated, total
 
 
 def _validate_full_and_final_child_rows(rows, statement_name, child_label):
@@ -901,11 +1034,15 @@ class EOSBCalculation(Document):
 
     def validate_salary_slip(self):
         if not self.last_salary_slip:
+            return
+        salary_slip = frappe.get_doc("Salary Slip", self.last_salary_slip)
+        if salary_slip.docstatus != 1:
+            frappe.throw(_("Salary Slip {0} must be submitted.").format(self.last_salary_slip))
+        if salary_slip.employee != self.employee or salary_slip.company != self.company:
             frappe.throw(
-                _(
-                    "No submitted Salary Slip was found for employee {0}. "
-                    "Create and submit a Salary Slip before calculating EOSB."
-                ).format(self.employee)
+                _("Salary Slip {0} does not match the EOSB employee and company.").format(
+                    self.last_salary_slip
+                )
             )
 
     def validate_eosb_configuration(self):
@@ -1114,7 +1251,6 @@ class EOSBCalculation(Document):
             return
 
         EOSBCalculation.validate_termination_reason(self)
-        EOSBCalculation.validate_salary_slip(self)
 
         eos_salary = self.get_eos_salary()
         if (
@@ -1122,11 +1258,7 @@ class EOSBCalculation(Document):
             or isinstance(eos_salary, bool)
             or not math.isfinite(eos_salary)
         ):
-            frappe.throw(
-                _("EOS Salary calculated from Salary Slip {0} must be a finite numeric value.").format(
-                    self.last_salary_slip
-                )
-            )
+            frappe.throw(_("Contractual EOSB wage must be a finite numeric value."))
 
         service_years = self.service_years
         if service_years is not None and (
@@ -1197,48 +1329,35 @@ class EOSBCalculation(Document):
             EOSBCalculation.validate_eosb_configuration(self)
             configured_components = self._configured_eosb_salary_components
 
-        try:
-            ss = frappe.get_doc("Salary Slip", self.last_salary_slip)
-        except frappe.DoesNotExistError:
-            frappe.throw(
-                _(
-                    "Salary Slip {0} no longer exists. Recalculate EOSB to select an existing "
-                    "submitted Salary Slip."
-                ).format(self.last_salary_slip)
-            )
-
-        if ss.employee != self.employee:
-            frappe.throw(
-                _("Salary Slip {0} belongs to employee {1}, not EOSB employee {2}.").format(
-                    self.last_salary_slip, ss.employee, self.employee
-                )
-            )
-
-        if ss.docstatus != 1:
-            frappe.throw(
-                _("Salary Slip {0} must be submitted before calculating EOSB.").format(
-                    self.last_salary_slip
-                )
-            )
-
-        total = 0
-
-        for earning in ss.earnings:
-
-            if earning.salary_component in configured_components:
-                amount = earning.amount
-                if amount is not None and (
-                    not isinstance(amount, Real) or isinstance(amount, bool) or not math.isfinite(amount)
-                ):
-                    frappe.throw(
-                        _(
-                            "Salary Slip {0} has an invalid amount for EOSB Salary Component {1}."
-                        ).format(self.last_salary_slip, earning.salary_component)
-                    )
-
-                total += amount or 0
-
-        return round(total, 2)
+        effective_date = getdate(self.relieving_date)
+        assignment = _get_effective_salary_structure_assignment(
+            self.employee, self.company, effective_date
+        )
+        structure, component_amounts, total = _evaluate_contractual_salary_components(
+            self.employee,
+            self.company,
+            effective_date,
+            assignment,
+            configured_components,
+        )
+        self.salary_basis_effective_date = effective_date
+        self.salary_structure_assignment = assignment.name
+        self.salary_structure = structure.name
+        self.salary_basis_details = json.dumps(
+            {
+                "effective_date": str(effective_date),
+                "salary_structure_assignment": assignment.name,
+                "salary_structure": structure.name,
+                "components": [
+                    {"salary_component": component, "amount": component_amounts[component]}
+                    for component in configured_components
+                ],
+                "total": total,
+            },
+            ensure_ascii=False,
+            sort_keys=True,
+        )
+        return total
 
     def resolve_accrued_eos_balance(self):
         joining_date = getdate(self.date_of_joining)

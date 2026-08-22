@@ -22,6 +22,10 @@
   "eosb_entitlement_percentage",
   "section_break_salary",
   "last_salary_slip",
+  "salary_basis_effective_date",
+  "salary_structure_assignment",
+  "salary_structure",
+  "salary_basis_details",
   "service_period_text",
   "column_break_salary",
   "eos_salary",
@@ -143,11 +147,37 @@
    "fieldtype": "Section Break",
    "label": "Salary Details"
   },
-  {
+{
  "fieldname": "last_salary_slip",
  "fieldtype": "Link",
  "label": "Last Salary Slip",
  "options": "Salary Slip",
+ "read_only": 1
+},
+{
+ "fieldname": "salary_basis_effective_date",
+ "fieldtype": "Date",
+ "label": "EOSB Wage Effective Date",
+ "read_only": 1
+},
+{
+ "fieldname": "salary_structure_assignment",
+ "fieldtype": "Link",
+ "label": "EOSB Salary Structure Assignment",
+ "options": "Salary Structure Assignment",
+ "read_only": 1
+},
+{
+ "fieldname": "salary_structure",
+ "fieldtype": "Link",
+ "label": "EOSB Salary Structure",
+ "options": "Salary Structure",
+ "read_only": 1
+},
+{
+ "fieldname": "salary_basis_details",
+ "fieldtype": "Small Text",
+ "label": "EOSB Wage Basis Details",
  "read_only": 1
 },
 {

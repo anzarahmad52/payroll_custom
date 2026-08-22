@@ -55,19 +55,21 @@ class TestEOSBSettings(unittest.TestCase):
 		self.assertEqual(self.fields["section_break_accounts"]["label"], "Accounting")
 
 	def test_salary_component_table_is_the_only_setting_read_by_salary_calculation(self):
-		salary_slip = SimpleNamespace(
-			employee="EMP-001",
-			docstatus=1,
-			earnings=[SimpleNamespace(salary_component="Basic", amount=1000)],
-		)
-		doc = SimpleNamespace(last_salary_slip="SAL-SLIP-1", employee="EMP-001")
+		doc = SimpleNamespace(employee="EMP-001", company="Company A", relieving_date="2026-08-21")
 		settings = SimpleNamespace(
 			eosb_salary_components=[SimpleNamespace(salary_component="Basic", include_in_eosb=1)]
 		)
+		assignment = SimpleNamespace(name="SSA-1")
+		structure = SimpleNamespace(name="STRUCT-1")
 		with patch.object(
-			eosb_calculation.frappe, "get_doc", return_value=salary_slip
-		), patch.object(eosb_calculation.frappe, "get_single", return_value=settings), patch.object(
+			eosb_calculation.frappe, "get_single", return_value=settings
+		), patch.object(
 			eosb_settings, "validate_salary_component", return_value="Basic"
+		), patch.object(
+			eosb_calculation, "_get_effective_salary_structure_assignment", return_value=assignment
+		), patch.object(
+			eosb_calculation, "_evaluate_contractual_salary_components",
+			return_value=(structure, {"Basic": 1000}, 1000)
 		):
 			self.assertEqual(eosb_calculation.EOSBCalculation.get_eos_salary(doc), 1000)
 

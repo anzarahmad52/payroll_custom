@@ -260,205 +260,208 @@ class TestEOSBCalculation(unittest.TestCase):
 		self.assertEqual(doc.final_eos_amount, "unchanged")
 		doc.get_eos_salary.assert_not_called()
 
-	def test_salary_component_scenarios(self):
-		cases = (
-			("one included", [("Basic", 1000)], [("Basic", 1)], 1000),
-			("multiple included", [("Basic", 1000.005), ("Housing", 250.005)], [("Basic", 1), ("Housing", 1)], 1250.01),
-			("zero included", [("Basic", 0)], [("Basic", 1)], 0),
-			("mixed", [("Basic", 1000), ("Housing", 250), ("Other", 99)], [("Basic", 1), ("Housing", 0)], 1000),
-		)
-		for label, earnings, components, expected in cases:
-			salary_slip = SimpleNamespace(
-				employee="EMP-1",
-				docstatus=1,
-				earnings=[SimpleNamespace(salary_component=name, amount=amount) for name, amount in earnings]
-			)
-			settings = SimpleNamespace(
-				eosb_salary_components=[
-					SimpleNamespace(salary_component=name, include_in_eosb=include)
-					for name, include in components
-				]
-			)
-			doc = SimpleNamespace(employee="EMP-1", last_salary_slip="SAL-SLIP-1")
-			fake_db = MagicMock()
-			fake_db.get_value.return_value = SimpleNamespace(name="component", disabled=0, type="Earning")
-			with self.subTest(label=label), patch.object(
-				eosb_calculation.frappe, "get_doc", return_value=salary_slip
-			), patch.object(eosb_calculation.frappe, "get_single", return_value=settings), patch.object(
-				eosb_settings.frappe, "db", fake_db
-			):
-				self.assertEqual(eosb_calculation.EOSBCalculation.get_eos_salary(doc), expected)
-
-	def test_salary_basis_uses_only_configured_component_table(self):
-		salary_slip = SimpleNamespace(
-			employee="EMP-1",
-			docstatus=1,
-			earnings=[
-				SimpleNamespace(salary_component="Basic", amount=1000),
-				SimpleNamespace(salary_component="Housing", amount=300),
-				SimpleNamespace(salary_component="Transport", amount=200),
-			],
-		)
-		settings = SimpleNamespace(
-			eosb_salary_components=[
-				SimpleNamespace(salary_component="Basic", include_in_eosb=1),
-				SimpleNamespace(salary_component="Housing", include_in_eosb=1),
-			]
-		)
-		doc = SimpleNamespace(employee="EMP-1", last_salary_slip="SAL-SLIP-1")
-		fake_db = MagicMock()
-		fake_db.get_value.return_value = SimpleNamespace(
-			name="component", disabled=0, type="Earning"
-		)
-		with patch.object(
-			eosb_calculation.frappe, "get_doc", return_value=salary_slip
-		), patch.object(
-			eosb_calculation.frappe, "get_single", return_value=settings
-		), patch.object(eosb_settings.frappe, "db", fake_db):
-			self.assertEqual(eosb_calculation.EOSBCalculation.get_eos_salary(doc), 1300)
-
-	def test_missing_configured_salary_component_blocks_salary_calculation(self):
-		settings = SimpleNamespace(
-			eosb_salary_components=[
-				SimpleNamespace(idx=1, salary_component="Missing", include_in_eosb=1)
-			]
-		)
-		doc = SimpleNamespace(employee="EMP-1", last_salary_slip="SAL-SLIP-1")
-		fake_db = MagicMock()
-		fake_db.get_value.return_value = None
-		with patch.object(
-			eosb_calculation.frappe, "get_single", return_value=settings
-		), patch.object(eosb_calculation.frappe, "get_doc") as get_doc, patch.object(
-			eosb_settings.frappe, "db", fake_db
-		), patch.object(
-			eosb_salary_component, "_", side_effect=lambda message: message
-		), patch.object(
-			eosb_settings.frappe, "throw", side_effect=RuntimeError
-		) as throw:
-			with self.assertRaises(RuntimeError):
-				eosb_calculation.EOSBCalculation.get_eos_salary(doc)
-
-		self.assertIn("Salary Component", throw.call_args.args[0])
-		self.assertIn("does not exist", throw.call_args.args[0])
-		get_doc.assert_not_called()
-
-	def test_none_earning_amount_is_treated_as_zero(self):
-		salary_slip = SimpleNamespace(
-			employee="EMP-1",
-			docstatus=1,
-			earnings=[SimpleNamespace(salary_component="Basic", amount=None)],
-		)
-		settings = SimpleNamespace(
-			eosb_salary_components=[SimpleNamespace(salary_component="Basic", include_in_eosb=1)]
-		)
-		doc = SimpleNamespace(employee="EMP-1", last_salary_slip="SAL-SLIP-1")
-		fake_db = MagicMock()
-		fake_db.get_value.return_value = SimpleNamespace(name="Basic", disabled=0, type="Earning")
-		with patch.object(eosb_calculation.frappe, "get_doc", return_value=salary_slip), patch.object(
-			eosb_calculation.frappe, "get_single", return_value=settings
-		), patch.object(eosb_settings.frappe, "db", fake_db):
-			self.assertEqual(eosb_calculation.EOSBCalculation.get_eos_salary(doc), 0)
-
-	def test_malformed_included_earning_amount_is_rejected(self):
-		for amount in ("not-a-number", float("nan"), float("inf"), True):
-			salary_slip = SimpleNamespace(
-				employee="EMP-1",
-				docstatus=1,
-				earnings=[SimpleNamespace(salary_component="Basic", amount=amount)],
-			)
-			doc = SimpleNamespace(
-				employee="EMP-1",
-				last_salary_slip="SAL-SLIP-1",
-				_configured_eosb_salary_components=["Basic"],
-			)
-			with self.subTest(amount=amount), patch.object(
-				eosb_calculation.frappe, "get_doc", return_value=salary_slip
-			), patch.object(eosb_calculation, "_", side_effect=lambda message: message), patch.object(
-				eosb_calculation.frappe, "throw", side_effect=RuntimeError
-			) as throw:
-				with self.assertRaises(RuntimeError):
-					eosb_calculation.EOSBCalculation.get_eos_salary(doc)
-
-			self.assertIn("Salary Slip SAL-SLIP-1", throw.call_args.args[0])
-			self.assertIn("EOSB Salary Component Basic", throw.call_args.args[0])
-
-	def test_included_component_missing_from_salary_slip_preserves_omission_behavior(self):
-		for components in (("Basic",), ("Basic", "Transport")):
-			salary_slip = SimpleNamespace(
-				employee="EMP-1",
-				docstatus=1,
-				earnings=[SimpleNamespace(salary_component="Housing", amount=250)]
-			)
-			settings = SimpleNamespace(
-				eosb_salary_components=[
-					SimpleNamespace(salary_component=component, include_in_eosb=1)
-					for component in components
-				]
-			)
-			doc = SimpleNamespace(employee="EMP-1", last_salary_slip="SAL-SLIP-1")
-			fake_db = MagicMock()
-			fake_db.get_value.return_value = SimpleNamespace(name="component", disabled=0, type="Earning")
-			with self.subTest(components=components), patch.object(
-				eosb_calculation.frappe, "get_doc", return_value=salary_slip
-			), patch.object(eosb_calculation.frappe, "get_single", return_value=settings), patch.object(
-				eosb_settings.frappe, "db", fake_db
-			):
-				self.assertEqual(eosb_calculation.EOSBCalculation.get_eos_salary(doc), 0)
-
-	def test_salary_slip_for_another_employee_is_rejected(self):
-		salary_slip = SimpleNamespace(employee="EMP-2", docstatus=1, earnings=[])
+	def test_contractual_wage_uses_effective_assignment_and_records_traceability(self):
+		assignment = SimpleNamespace(name="SSA-1")
+		structure = SimpleNamespace(name="STRUCT-1")
 		doc = SimpleNamespace(
 			employee="EMP-1",
-			last_salary_slip="SAL-SLIP-1",
-				_configured_eosb_salary_components=["Basic"],
+			company="Company A",
+			relieving_date="2026-08-21",
+			_configured_eosb_salary_components=["Basic", "Housing"],
 		)
 		with patch.object(
-			eosb_calculation.frappe, "get_doc", return_value=salary_slip
-		), patch.object(eosb_calculation, "_", side_effect=lambda message: message), patch.object(
-			eosb_calculation.frappe, "throw", side_effect=RuntimeError
-		) as throw:
-			with self.assertRaises(RuntimeError):
-				eosb_calculation.EOSBCalculation.get_eos_salary(doc)
+			eosb_calculation, "_get_effective_salary_structure_assignment", return_value=assignment
+		) as resolve, patch.object(
+			eosb_calculation,
+			"_evaluate_contractual_salary_components",
+			return_value=(structure, {"Basic": 4000, "Housing": 2000}, 6000),
+		) as evaluate:
+			self.assertEqual(eosb_calculation.EOSBCalculation.get_eos_salary(doc), 6000)
 
-		self.assertIn("belongs to employee EMP-2", throw.call_args.args[0])
-		self.assertIn("EOSB employee EMP-1", throw.call_args.args[0])
+		resolve.assert_called_once_with("EMP-1", "Company A", eosb_calculation.getdate("2026-08-21"))
+		evaluate.assert_called_once()
+		self.assertEqual(doc.salary_structure_assignment, "SSA-1")
+		self.assertEqual(doc.salary_structure, "STRUCT-1")
+		details = json.loads(doc.salary_basis_details)
+		self.assertEqual(details["total"], 6000)
+		self.assertEqual([row["salary_component"] for row in details["components"]], ["Basic", "Housing"])
 
-	def test_missing_linked_salary_slip_is_rejected_with_actionable_error(self):
+	def test_partial_final_salary_slip_is_not_read_for_contractual_wage(self):
 		doc = SimpleNamespace(
 			employee="EMP-1",
-			last_salary_slip="SAL-SLIP-MISSING",
+			company="Company A",
+			relieving_date="2026-08-21",
+			last_salary_slip="PARTIAL-SLIP",
 			_configured_eosb_salary_components=["Basic"],
 		)
+		assignment = SimpleNamespace(name="SSA-1")
+		structure = SimpleNamespace(name="STRUCT-1")
 		with patch.object(
-			eosb_calculation.frappe,
-			"get_doc",
-			side_effect=eosb_calculation.frappe.DoesNotExistError,
+			eosb_calculation, "_get_effective_salary_structure_assignment", return_value=assignment
+		), patch.object(
+			eosb_calculation,
+			"_evaluate_contractual_salary_components",
+			return_value=(structure, {"Basic": 6000}, 6000),
+		), patch.object(eosb_calculation.frappe, "get_doc") as get_doc:
+			self.assertEqual(eosb_calculation.EOSBCalculation.get_eos_salary(doc), 6000)
+		get_doc.assert_not_called()
+
+	def test_missing_effective_assignment_fails_closed(self):
+		with patch.object(eosb_calculation.frappe, "get_all", return_value=[]), patch.object(
+			eosb_calculation, "_", side_effect=lambda message: message
+		), patch.object(eosb_calculation.frappe, "throw", side_effect=RuntimeError) as throw:
+			with self.assertRaises(RuntimeError):
+				eosb_calculation._get_effective_salary_structure_assignment(
+					"EMP-1", "Company A", "2026-08-21"
+				)
+		self.assertIn("No submitted Salary Structure Assignment", throw.call_args.args[0])
+
+	def test_effective_assignment_selection_uses_latest_applicable_date(self):
+		rows = [
+			SimpleNamespace(name="SSA-NEW", from_date="2026-01-01"),
+			SimpleNamespace(name="SSA-OLD", from_date="2024-01-01"),
+		]
+		assignment = SimpleNamespace(name="SSA-NEW", employee="EMP-1", company="Company A")
+		with patch.object(eosb_calculation.frappe, "get_all", return_value=rows) as get_all, patch.object(
+			eosb_calculation.frappe, "get_doc", return_value=assignment
+		):
+			self.assertIs(
+				eosb_calculation._get_effective_salary_structure_assignment(
+					"EMP-1", "Company A", "2026-08-21"
+				),
+				assignment,
+			)
+		self.assertEqual(get_all.call_args.kwargs["filters"]["from_date"], ("<=", "2026-08-21"))
+
+	def test_same_date_assignments_fail_as_ambiguous(self):
+		rows = [
+			SimpleNamespace(name="SSA-1", from_date="2026-01-01"),
+			SimpleNamespace(name="SSA-2", from_date="2026-01-01"),
+		]
+		with patch.object(eosb_calculation.frappe, "get_all", return_value=rows), patch.object(
+			eosb_calculation, "_", side_effect=lambda message: message
+		), patch.object(eosb_calculation.frappe, "throw", side_effect=RuntimeError):
+			with self.assertRaises(RuntimeError):
+				eosb_calculation._get_effective_salary_structure_assignment(
+					"EMP-1", "Company A", "2026-08-21"
+				)
+
+	def test_structure_component_drift_fails_closed(self):
+		structure = SimpleNamespace(
+			name="STRUCT-1",
+			docstatus=1,
+			is_active="Yes",
+			company="Company A",
+			payroll_frequency="Monthly",
+			earnings=[SimpleNamespace(salary_component="Different")],
+		)
+		assignment = SimpleNamespace(salary_structure="STRUCT-1")
+		with patch.object(eosb_calculation.frappe, "get_doc", return_value=structure), patch.object(
+			eosb_calculation, "_", side_effect=lambda message: message
+		), patch.object(eosb_calculation.frappe, "throw", side_effect=RuntimeError) as throw:
+			with self.assertRaises(RuntimeError):
+				eosb_calculation._evaluate_contractual_salary_components(
+					"EMP-1", "Company A", "2026-08-21", assignment, ["Basic"]
+				)
+		self.assertIn("cannot resolve configured EOSB Salary Components", throw.call_args.args[0])
+
+	def test_standard_formula_evaluation_uses_unprorated_default_amount(self):
+		structure = SimpleNamespace(
+			name="STRUCT-1",
+			docstatus=1,
+			is_active="Yes",
+			company="Company A",
+			payroll_frequency="Monthly",
+			earnings=[SimpleNamespace(salary_component="Basic")],
+		)
+		assignment = SimpleNamespace(
+			name="SSA-1", currency="SAR", salary_structure="STRUCT-1", as_dict=lambda: {"name": "SSA-1", "base": 6000}
+		)
+		preview = SimpleNamespace(earnings=[])
+		def evaluate(_component_type):
+			preview.earnings = [SimpleNamespace(salary_component="Basic", amount=4064.52, default_amount=6000)]
+		preview.add_structure_components = evaluate
+		with patch.object(eosb_calculation.frappe, "get_doc", return_value=structure), patch.object(
+			eosb_calculation.frappe, "new_doc", return_value=preview
+		), patch.object(eosb_calculation.frappe, "_dict", side_effect=lambda value: value), patch.object(
+			eosb_calculation.frappe, "get_cached_value", return_value="SAR"
+		):
+			resolved_structure, amounts, total = eosb_calculation._evaluate_contractual_salary_components(
+				"EMP-1", "Company A", "2026-08-21", assignment, ["Basic"]
+			)
+		self.assertIs(resolved_structure, structure)
+		self.assertEqual(amounts, {"Basic": 6000})
+		self.assertEqual(total, 6000)
+		self.assertEqual(preview.payment_days, preview.total_working_days)
+
+	def test_non_applicable_configured_component_fails_closed(self):
+		structure = SimpleNamespace(
+			name="STRUCT-1", docstatus=1, is_active="Yes", company="Company A",
+			currency="SAR", payroll_frequency="Monthly",
+			earnings=[SimpleNamespace(salary_component="Basic")],
+		)
+		assignment = SimpleNamespace(
+			name="SSA-1", currency="SAR", salary_structure="STRUCT-1", as_dict=lambda: {"name": "SSA-1"}
+		)
+		preview = SimpleNamespace(earnings=[], add_structure_components=lambda _component_type: None)
+		with patch.object(eosb_calculation.frappe, "get_doc", return_value=structure), patch.object(
+			eosb_calculation.frappe, "new_doc", return_value=preview
+		), patch.object(eosb_calculation.frappe, "_dict", side_effect=lambda value: value), patch.object(
+			eosb_calculation.frappe, "get_cached_value", return_value="SAR"
 		), patch.object(eosb_calculation, "_", side_effect=lambda message: message), patch.object(
 			eosb_calculation.frappe, "throw", side_effect=RuntimeError
 		) as throw:
 			with self.assertRaises(RuntimeError):
-				eosb_calculation.EOSBCalculation.get_eos_salary(doc)
+				eosb_calculation._evaluate_contractual_salary_components(
+					"EMP-1", "Company A", "2026-08-21", assignment, ["Basic"]
+				)
+		self.assertIn("did not produce applicable amounts", throw.call_args.args[0])
 
-		self.assertIn("Salary Slip SAL-SLIP-MISSING no longer exists", throw.call_args.args[0])
-		self.assertIn("existing submitted Salary Slip", throw.call_args.args[0])
+	def test_non_monthly_salary_structure_fails_closed(self):
+		structure = SimpleNamespace(
+			name="STRUCT-1", docstatus=1, is_active="Yes", company="Company A",
+			payroll_frequency="Annual",
+		)
+		assignment = SimpleNamespace(salary_structure="STRUCT-1")
+		with patch.object(eosb_calculation.frappe, "get_doc", return_value=structure), patch.object(
+			eosb_calculation, "_", side_effect=lambda message: message
+		), patch.object(eosb_calculation.frappe, "throw", side_effect=RuntimeError) as throw:
+			with self.assertRaises(RuntimeError):
+				eosb_calculation._evaluate_contractual_salary_components(
+					"EMP-1", "Company A", "2026-08-21", assignment, ["Basic"]
+				)
+		self.assertIn("Monthly payroll frequency", throw.call_args.args[0])
 
-	def test_unsubmitted_salary_slip_source_is_rejected(self):
-		for docstatus in (0, 2):
-			salary_slip = SimpleNamespace(employee="EMP-1", docstatus=docstatus, earnings=[])
-			doc = SimpleNamespace(
-				employee="EMP-1",
-				last_salary_slip="SAL-SLIP-1",
-				_configured_eosb_salary_components=["Basic"],
+	def test_contractual_wage_uses_standard_currency_conversion(self):
+		structure = SimpleNamespace(
+			name="STRUCT-1", docstatus=1, is_active="Yes", company="Company A",
+			currency="EUR", payroll_frequency="Monthly",
+			earnings=[SimpleNamespace(salary_component="Basic")],
+		)
+		assignment = SimpleNamespace(
+			name="SSA-1", currency="EUR", salary_structure="STRUCT-1", as_dict=lambda: {"name": "SSA-1"}
+		)
+		preview = SimpleNamespace(earnings=[])
+		preview.add_structure_components = lambda _component_type: preview.earnings.append(
+			SimpleNamespace(salary_component="Basic", amount=1000, default_amount=1000)
+		)
+		with patch.object(eosb_calculation.frappe, "get_doc", return_value=structure), patch.object(
+			eosb_calculation.frappe, "new_doc", return_value=preview
+		), patch.object(eosb_calculation.frappe, "_dict", side_effect=lambda value: value), patch.object(
+			eosb_calculation.frappe, "get_cached_value", return_value="SAR"
+		), patch.object(eosb_calculation, "get_exchange_rate", return_value=4.1) as exchange:
+			_structure, amounts, total = eosb_calculation._evaluate_contractual_salary_components(
+				"EMP-1", "Company A", "2026-08-21", assignment, ["Basic"]
 			)
-			with self.subTest(docstatus=docstatus), patch.object(
-				eosb_calculation.frappe, "get_doc", return_value=salary_slip
-			), patch.object(eosb_calculation, "_", side_effect=lambda message: message), patch.object(
-				eosb_calculation.frappe, "throw", side_effect=RuntimeError
-			) as throw:
-				with self.assertRaises(RuntimeError):
-					eosb_calculation.EOSBCalculation.get_eos_salary(doc)
+		self.assertEqual(amounts, {"Basic": 4100})
+		self.assertEqual(total, 4100)
+		exchange.assert_called_once_with("EUR", "SAR", "2026-08-21")
 
-			self.assertIn("must be submitted", throw.call_args.args[0])
+	def test_salary_basis_traceability_is_approval_protected(self):
+		self.assertTrue(
+			{"salary_basis_effective_date", "salary_structure_assignment", "salary_structure", "salary_basis_details"}
+			.issubset(eosb_calculation.EOSB_FINANCIAL_FIELDS)
+		)
 
 	def test_missing_configuration_blocks_controller_before_zero_salary(self):
 		doc = SimpleNamespace(last_salary_slip="SAL-SLIP-1")
@@ -1807,26 +1810,27 @@ class TestEOSBCalculation(unittest.TestCase):
 		get_doc.assert_not_called()
 		self.assertEqual(vars(doc), original_inputs)
 
-	def test_no_submitted_salary_slip_raises_actionable_validation_error(self):
+	def test_no_submitted_salary_slip_does_not_block_contractual_wage(self):
 		fake_db = MagicMock()
 		fake_db.get_value.return_value = None
 		doc = SimpleNamespace(
 			employee="EMP-1",
 			last_salary_slip="old",
-			final_eos_amount="unchanged",
+			service_years=3,
 			reason_for_termination="Resignation",
+			get_eos_salary=lambda: 1000,
+			calculate_gross_eos=lambda salary, years: eosb_calculation.EOSBCalculation.calculate_gross_eos(
+				None, salary, years
+			),
+			get_entitlement_percentage=lambda: eosb_calculation.EOSBCalculation.get_entitlement_percentage(doc),
+			resolve_accrued_eos_balance=lambda: 0,
+			calculate_adjustment=lambda: eosb_calculation.EOSBCalculation.calculate_adjustment(doc),
 		)
 		with patch.object(eosb_calculation.frappe, "db", fake_db):
 			eosb_calculation.EOSBCalculation.fetch_last_salary_slip(doc)
 		self.assertIsNone(doc.last_salary_slip)
-		with patch.object(
-			eosb_calculation, "_", side_effect=lambda message: message
-		), patch.object(eosb_calculation.frappe, "throw", side_effect=RuntimeError) as throw:
-			with self.assertRaises(RuntimeError):
-				eosb_calculation.EOSBCalculation.calculate_eosb(doc)
-		self.assertIn("submitted Salary Slip", throw.call_args.args[0])
-		self.assertIn("EMP-1", throw.call_args.args[0])
-		self.assertEqual(doc.final_eos_amount, "unchanged")
+		eosb_calculation.EOSBCalculation.calculate_eosb(doc)
+		self.assertEqual(doc.eos_salary, 1000)
 		fake_db.get_value.assert_called_once_with(
 			"Salary Slip",
 			{"employee": "EMP-1", "docstatus": 1},
@@ -1882,7 +1886,7 @@ class TestEOSBCalculation(unittest.TestCase):
 				with self.assertRaises(RuntimeError):
 					eosb_calculation.EOSBCalculation.calculate_eosb(doc)
 
-			self.assertIn("Salary Slip SAL-SLIP-1", throw.call_args.args[0])
+			self.assertIn("Contractual EOSB wage", throw.call_args.args[0])
 			self.assertIn("finite numeric value", throw.call_args.args[0])
 			self.assertEqual(doc.eos_salary, "unchanged")
 			self.assertEqual(doc.gross_eos_amount, "unchanged")
@@ -2050,20 +2054,6 @@ class TestEOSBCalculation(unittest.TestCase):
 		self.assertEqual(doc.settlement_amount, 694.31)
 
 	def test_repeated_calculation_with_same_inputs_is_deterministic(self):
-		salary_slip = SimpleNamespace(
-			employee="EMP-1",
-			docstatus=1,
-			earnings=[
-				SimpleNamespace(salary_component="Basic", amount=1000.005),
-				SimpleNamespace(salary_component="Housing", amount=250.005),
-			]
-		)
-		settings = SimpleNamespace(
-			eosb_salary_components=[
-				SimpleNamespace(salary_component="Basic", include_in_eosb=1),
-				SimpleNamespace(salary_component="Housing", include_in_eosb=1),
-			]
-		)
 		doc = SimpleNamespace(
 			employee="EMP-1",
 			last_salary_slip="SAL-SLIP-1",
@@ -2071,7 +2061,7 @@ class TestEOSBCalculation(unittest.TestCase):
 			relieving_date="2025-05-01",
 			reason_for_termination="Resignation",
 			accrued_eos_balance=100.005,
-			get_eos_salary=lambda: eosb_calculation.EOSBCalculation.get_eos_salary(doc),
+			get_eos_salary=lambda: 1250.01,
 			calculate_gross_eos=lambda salary, years: eosb_calculation.EOSBCalculation.calculate_gross_eos(
 				None, salary, years
 			),
@@ -2081,25 +2071,20 @@ class TestEOSBCalculation(unittest.TestCase):
 			resolve_accrued_eos_balance=lambda: 100.005,
 			calculate_adjustment=lambda: eosb_calculation.EOSBCalculation.calculate_adjustment(doc),
 		)
-		fake_db = MagicMock()
-		fake_db.get_value.return_value = SimpleNamespace(name="component", disabled=0, type="Earning")
 		results = []
-		with patch.object(eosb_calculation.frappe, "get_doc", return_value=salary_slip), patch.object(
-			eosb_calculation.frappe, "get_single", return_value=settings
-		), patch.object(eosb_settings.frappe, "db", fake_db):
-			for _repeat in range(2):
-				eosb_calculation.EOSBCalculation.calculate_service_period(doc)
-				eosb_calculation.EOSBCalculation.calculate_eosb(doc)
-				results.append(
-					(
-						doc.service_years,
-						doc.eos_salary,
-						doc.gross_eos_amount,
-						doc.final_eos_amount,
-						doc.adjustment_amount,
-						doc.settlement_amount,
-					)
+		for _repeat in range(2):
+			eosb_calculation.EOSBCalculation.calculate_service_period(doc)
+			eosb_calculation.EOSBCalculation.calculate_eosb(doc)
+			results.append(
+				(
+					doc.service_years,
+					doc.eos_salary,
+					doc.gross_eos_amount,
+					doc.final_eos_amount,
+					doc.adjustment_amount,
+					doc.settlement_amount,
 				)
+			)
 
 		self.assertEqual(results[0], results[1])
 
