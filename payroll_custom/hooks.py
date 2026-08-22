@@ -5,6 +5,12 @@ app_description = "Payroll Custom"
 app_email = "anzarahmad404@gmail.com"
 app_license = "mit"
 
+# Compatibility bridge for ERPNext's unified advance-payment ledger hook.
+# HRMS v15 still publishes Employee Advance through the legacy
+# ``advance_payment_payable_doctypes`` hook, while the installed ERPNext reads
+# ``advance_payment_doctypes`` when building ledgers and updating references.
+advance_payment_doctypes = ["Employee Advance"]
+
 # Apps
 # ------------------
 
