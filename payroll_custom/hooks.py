@@ -140,7 +140,8 @@ after_install = [
 # ---------------
 
 override_doctype_class = {
-    "Payroll Entry": "payroll_custom.payroll.override_payroll_entry.CustomPayrollEntry"
+    "Payroll Entry": "payroll_custom.payroll.override_payroll_entry.CustomPayrollEntry",
+    "Employee Advance": "payroll_custom.payroll_custom.overrides.employee_advance.CompatibleEmployeeAdvance",
 }
 
 override_doctype_dashboards = {
