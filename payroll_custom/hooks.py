@@ -168,6 +168,10 @@ after_migrate = [
 # doc_events = {
     
 doc_events = {
+    "Payment Entry": {
+        "on_submit": "payroll_custom.payroll_custom.overrides.payment_entry.reconcile_employee_advances",
+        "on_cancel": "payroll_custom.payroll_custom.overrides.payment_entry.reconcile_employee_advances",
+    },
     "Salary Slip": {
         "before_insert": [
             "payroll_custom.payroll_custom.utils.sponsorship.validate_salary_slip"
