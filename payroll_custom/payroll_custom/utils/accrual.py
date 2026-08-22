@@ -831,60 +831,54 @@ def cancel_salary_slip_accrual(doc, method=None):
         return
 
     slip_name = doc.name
-    employee = getattr(doc, "employee", None)
-
     ledgers = frappe.get_all(
         "Employee Accrual Ledger", filters={"salary_slip": slip_name}, pluck="name"
     )
 
     for ledger_name in ledgers:
-        try:
-            if not frappe.db.exists("Employee Accrual Ledger", ledger_name):
-                frappe.log_error(
-                    f"Skipping missing Employee Accrual Ledger during cancellation: {ledger_name}",
-                    "Accrual cancellation skipped",
-                )
-                continue
+        if not frappe.db.exists("Employee Accrual Ledger", ledger_name):
+            continue
 
-            ledger = frappe.get_doc("Employee Accrual Ledger", ledger_name)
-            journal_entry_name = ledger.journal_entry or ""
+        ledger = frappe.get_doc("Employee Accrual Ledger", ledger_name)
+        journal_entry_name = ledger.journal_entry or ""
+        journal_entry = None
+        if journal_entry_name and frappe.db.exists("Journal Entry", journal_entry_name):
+            journal_entry = frappe.get_doc("Journal Entry", journal_entry_name)
+            if journal_entry.docstatus == 1:
+                journal_entry.cancel()
 
-            try:
-                if journal_entry_name and frappe.db.exists("Journal Entry", journal_entry_name):
-                    je = frappe.get_doc("Journal Entry", journal_entry_name)
-                    if je.docstatus == 1:
-                        je.cancel()
-            except Exception:
-                frappe.log_error(
-                    frappe.get_traceback(),
-                    f"Accrual JE cancellation failed for ledger {ledger_name}",
-                )
+        if ledger.docstatus == 1:
+            ledger.cancel()
+        elif ledger.docstatus == 0:
+            ledger.delete()
 
-            try:
-                if ledger.docstatus == 1:
-                    ledger.cancel()
-                elif ledger.docstatus == 0:
-                    ledger.delete()
-            except Exception:
-                frappe.log_error(
-                    frappe.get_traceback(),
-                    f"Accrual ledger cancellation failed for {ledger_name}",
-                )
+        # A Draft JE has no accounting impact. Delete it only after its active
+        # ledger link has been cancelled/removed so standard link checks apply.
+        if journal_entry and journal_entry.docstatus == 0:
+            journal_entry.delete()
 
-            create_accrual_process_log(
-                salary_slip=slip_name,
-                employee=employee,
-                accrual_advance=ledger.accrual_advance,
-                ledger=ledger_name,
-                journal_entry=journal_entry_name,
-                status="Cancelled",
-                message="Salary Slip cancelled. Accrual reversed.",
-            )
-        except Exception:
-            frappe.log_error(
-                frappe.get_traceback(),
-                f"Accrual cancellation failed for salary slip {slip_name} and ledger {ledger_name}",
-            )
+    process_logs = frappe.get_all(
+        "Accrual Process Log",
+        filters={"salary_slip": slip_name},
+        pluck="name",
+    )
+    for log_name in process_logs:
+        if not frappe.db.exists("Accrual Process Log", log_name):
+            continue
+        process_log = frappe.get_doc("Accrual Process Log", log_name)
+        process_log.status = "Cancelled"
+        process_log.message = "Salary Slip cancelled. Accrual reversed."
+        process_log.save(ignore_permissions=True)
+
+    # Frappe runs on_cancel before checking active backlinks. Process logs are
+    # non-submittable audit records, so preserve them in a terminal state and
+    # narrowly ignore only this handled custom DocType during the final Salary
+    # Slip backlink check. Do not weaken link checks for any other document.
+    if process_logs:
+        ignored = list(getattr(doc, "ignore_linked_doctypes", None) or [])
+        if "Accrual Process Log" not in ignored:
+            ignored.append("Accrual Process Log")
+        doc.ignore_linked_doctypes = ignored
 
 
 def create_accrual_journal_entry(ledger):
