@@ -6,27 +6,180 @@ The app integrates with standard document lifecycles rather than replacing them.
 
 > Payroll Custom is not an official Frappe, ERPNext, or HRMS product.
 
+## Table of contents
+
+- **Business overview:** [Why this app exists](#why-this-app-exists), [Business benefits](#business-benefits), [How the system works](#how-the-system-works)
+- **Core payroll and accrual:** [Employee Accrual Engine](#employee-accrual-engine), [Employer GOSI](#employer-gosi-accrual), [Salary Slip accounting](#salary-slip-accounting), [Monthly operating cycle](#monthly-operating-cycle)
+- **Employee exit and FnF:** [EOSB](#eosb--end-of-service-benefits), [Advanced FnF](#advanced-full-and-final-settlement), [Final salary](#final-salary-and-salary-withholding), [Leave Encashment](#leave-encashment-integration), [Employee Advance](#employee-advance-integration), [Asset and Loan](#asset-and-loan-settlement)
+- **Controls and accounting:** [Accounting safety](#accounting-safety), [Business control matrix](#business-control-matrix), [Responsibilities](#hr-finance-and-system-responsibilities), [Idempotency](#idempotency)
+- **Administration:** [Configuration](#configuration-reference), [Installation](#installation), [Upgrade](#upgrade), [Status](#current-certification-status)
+- **Technical reference:** [Permissions](#permissions-and-security), [Compatibility](#compatibility-layer), [Architecture](#technical-architecture), [Testing](#testing)
+
+## Why this app exists
+
+Payroll creates more than a monthly net salary. Employee benefit obligations build throughout employment, while separation requires HR and Finance to reconcile salary, EOSB, leave, advances, assets, and sometimes loans. When these calculations live in spreadsheets or disconnected entries, organizations face inconsistent allocations, missing liabilities, duplicate settlement rows, weak traceability, and difficult reversals.
+
+Payroll Custom turns those activities into configuration-driven Frappe documents and controlled lifecycle events. It connects submitted payroll to employee-level benefit ledgers, lets Finance allocate expense and liability by payroll cost center, calculates final EOSB from contractual wage data, and assembles source-linked FnF payables and recoveries without automatically submitting the final settlement.
+
+Management gains a clearer employee-level record of recognized benefits and a more consistent bridge between HR source documents and Finance entries. Automation reduces repetitive calculation and reconciliation work while fail-closed validation stops processing when essential configuration is missing or ambiguous.
+
+## Business benefits
+
+| Business area | Without controlled automation | With Payroll Custom | Benefit |
+|---|---|---|---|
+| Monthly employee accruals | Benefits may be calculated separately from payroll | Salary Slip submission can create employee and component detail ledgers | Better visibility and repeatability |
+| EOS liability | Estimates and final entitlement may be confused | Monthly EOS accrual and final EOSB calculation remain distinct and traceable | Clearer provision-to-settlement process |
+| Vacation, ticket, Iqama, and medical provisions | Manual schedules may use inconsistent bases | Configured categories, formulas, and accounts run with payroll | Consistent calculation and allocation |
+| Employer GOSI | Rates, ceilings, and eligibility may be applied manually | Date- and category-scoped rules calculate employer accrual | Reduced manual contribution work |
+| Cost-center accounting | Expense may be posted to broad defaults | Employee payroll cost center selects configured mappings | More useful departmental allocation |
+| Salary accounting | Bulk payroll entry may obscure employee-level posting | Optional submitted JE per Salary Slip | Employee-level accounting traceability |
+| Final salary | Partial periods can be manually recomputed | Standard payment-day proration and withholding feed FnF | Controlled final-pay source |
+| Leave Encashment | Leave value may be detached from payroll accounts | Submitted leave and Additional Salary feed a traceable payable | HR-to-Finance linkage |
+| Employee Advances | Unpaid or settled advances may be deducted incorrectly | Only positive ledger-derived recoverable balances enter FnF | More accurate employee recovery |
+| Full and Final settlement | Sources may be copied and duplicated manually | Build, Review, and Refresh reconcile source-owned rows | Reduced duplicate settlement risk |
+| Reversal and cancellation | Corrections may erase accounting history | Standard submit/cancel lifecycles are used | Better audit trail |
+| Audit control | Totals may lack document provenance | Automated settlement rows retain source and account | Easier reconciliation and review |
+
+## How the system works
+
+```text
+Employee and payroll master data
+              |
+              v
+       Salary and Payroll
+              |
+              v
+   Monthly Benefit Accruals
+              |
+              v
+   Employee Accrual Ledger
+              |
+              v
+ Finance Expense / Liability
+              |
+              v
+     Employee Separation
+              |
+              v
+ EOSB + Final Salary + Leave + Recoveries
+              |
+              v
+      Draft Full & Final
+              |
+              v
+ Separately authorized accounting/payment lifecycle
+```
+
+During employment, submitted Salary Slips can recognize configured benefit amounts and link them to employee-level ledgers and optional accounting. At separation, the app calculates actual EOSB and reconciles eligible HR and payroll sources into a Draft FnF. HR and Finance review the sources and totals before any separately authorized submission or payment.
+
 ## Overview
 
 The application combines payroll hooks and a narrow Payroll Entry extension, a configurable accrual engine, EOSB calculation and accounting services, and authenticated Draft-only FnF automation. Its design emphasizes lifecycle integration, account safety, source traceability, deterministic reconciliation, and minimal standard-system overrides. It does not modify standard application source files.
 
-## Core features
+# Employee Accrual Engine
 
-### Payroll accrual engine
+The accrual engine recognizes employee-benefit obligations alongside payroll. It answers a Finance question that net salary alone cannot: **what benefit amount was calculated for this employee and payroll source, and where should its expense and liability be recorded?**
 
-Salary Slip submission can create an Employee Accrual Ledger with Employee Accrual Ledger Detail rows. Processing is controlled by Accrual Settings and an active company-specific Accrual Advance containing Accrual Component rules.
+### Accrual documents
 
-Supported accrual categories are EOS, Vacation, Ticket, Iqama, Medical Insurance, Employer GOSI, and Other. Accrual Formula supports `Fixed Amount`, `Percentage`, and restricted `Expression` modes. Expressions receive a controlled context containing salary values, service duration, contract information, employee attributes, configured benefit amounts, and Salary Component values.
+| Document | Purpose | Important relationship |
+|---|---|---|
+| Accrual Settings | Global processing and JE controls | Read by Salary Slip submit and JE creation |
+| Accrual Advance | Active company accrual plan | Contains Accrual Component rows |
+| Accrual Component | Category, formula, defaults, and GOSI rule data | Evaluated for each eligible plan |
+| Accrual Formula | Calculation expression and descriptive metadata | Referenced by a component |
+| Accrual Cost Center Account | Company/cost-center/category account mapping | Overrides component account defaults when matched |
+| Employee Accrual Ledger | Employee and payroll-period accrual header | Links Salary Slip, Payroll Entry, plan, total, and JE |
+| Employee Accrual Ledger Detail | Category-level calculated result | Stores formula, amount, expense, liability, and remarks |
+| Accrual Process Log | Operational result | Records Success, Failed, or Cancelled processing |
 
-Account resolution uses active Accrual Cost Center Account mappings, with validated component defaults where supported. Expense and liability accounts must belong to the applicable company and satisfy ledger-account checks. Accrual Settings separately control processing, Salary Slip submission integration, Journal Entry creation, automatic submission, duplicate policy, naming, and remarks.
+### Accrual process flow
 
-Cancellation follows standard document lifecycle operations: linked accrual Journal Entries are cancelled where applicable and the accrual ledger follows its cancellation path. Process logs record success, failure, and cancellation.
+```text
+Submitted Salary Slip
+        -> on_submit hook
+        -> Accrual Settings enabled checks
+        -> active Accrual Advance for Salary Slip company
+        -> duplicate ledger check by employee + Salary Slip + plan
+        -> active component selection
+        -> formula evaluation
+        -> employee payroll cost center
+        -> cost-center mapping or component account defaults
+        -> Employee Accrual Ledger and detail rows
+        -> optional Draft or Submitted Journal Entry
+        -> Accrual Process Log
+```
 
-### Salary Slip Journal Entries and Payroll Entry
+### Exact trigger conditions
 
-Optional Salary Slip-wise Journal Entries resolve the employee payroll cost center and company-specific Salary Component accounts. Salary Slip JE Settings and company rules control activation. Submit and cancel hooks use standard accounting lifecycles and fail closed on unsafe account configuration.
+Accrual processing runs from the Salary Slip `on_submit` event only when both `Enable Accrual Processing` and `Create On Salary Slip Submit` are enabled. It loads active Accrual Advance records for the Salary Slip company. Each plan is processed once for the employee, Salary Slip, and Accrual Advance identity; an existing ledger is reused.
 
-The Payroll Entry extension adds safer bulk Salary Slip submission, per-slip failure reporting, and an accrual completion gate. It can skip the standard bulk payroll accrual Journal Entry when slip-wise posting is enabled. Sponsorship Settings can enforce configured eligibility rules during Salary Structure Assignment and Salary Slip processing.
+Only active component rows are calculated. Employer GOSI rows receive additional category and effective-date selection. The formula, employee, salary values, payroll cost center, and accounts must resolve sufficiently for the selected path; an error is logged and re-raised so submission does not silently succeed with missing accrual data. The custom Payroll Entry submit service additionally verifies that a required ledger exists after each Salary Slip submission and uses per-slip savepoints for failure isolation.
+
+There is no active scheduled accrual hook in the committed application. The production trigger is Salary Slip submission or the Payroll Entry flow that submits those slips.
+
+### Formula behavior
+
+The Accrual Formula master exposes `Expression`, `Fixed Amount`, and `Percentage` metadata options. The current production calculation path evaluates `formula_expression` through Frappe's restricted evaluator for every component. Therefore **Expression is the currently implemented runtime mode**; the fixed-value and percentage fields are not separately dispatched by the evaluator and should not be documented or configured as independently certified runtime modes.
+
+Expression inputs include contractual/full salary, gross and net pay, service duration, contract years, nationality, vacation days, ticket/Iqama/medical values, Salary Component amounts, and GOSI-specific variables where applicable. Invalid expressions log an error and fail processing.
+
+Generic expression examples:
+
+```text
+fixed monthly concept: 500
+percentage concept: full_salary * 0.05
+service-based concept: full_salary * vacation_days / 360
+```
+
+These examples describe formula design only; each organization owns its configured business rules.
+
+### Accrual categories
+
+| Category | Business purpose | Typical debit | Typical credit | Calculation source |
+|---|---|---|---|---|
+| EOS | Recognize estimated end-of-service obligation during employment | Configured benefit expense | Configured EOS provision | Selected expression and payroll variables |
+| Vacation | Recognize earned vacation obligation | Configured vacation expense | Configured vacation provision | Expression, salary, service, or employee vacation days |
+| Ticket | Recognize employee travel benefit | Configured ticket expense | Configured ticket provision | Expression and configured employee values |
+| Iqama | Recognize residency/government-fee benefit | Configured Iqama expense | Configured provision | Expression and configured employee values |
+| Medical Insurance | Recognize medical-benefit cost | Configured insurance expense | Configured provision | Expression and configured employee values |
+| Employer GOSI | Recognize employer social-insurance contribution | Configured GOSI expense | Configured GOSI liability | Category/date rule, component base, ceiling, and rate |
+| Other | Support another configured benefit | Configured expense | Configured liability | Selected expression |
+
+Actual accounts are configuration-driven; this table does not prescribe an accounting policy.
+
+### Cost-center accounting
+
+The engine reads `Employee.payroll_cost_center`, then searches for one active Accrual Cost Center Account matching the Accrual Advance, accrual type, company, and cost center. A matched mapping supplies expense and liability accounts; blank values or no mapping fall back to the component defaults. Journal Entry creation fails if the payroll cost center is missing. Current accrual JE logic also requires configured accounts to satisfy its Employee-party account-type validation.
+
+### Employee Accrual Ledger
+
+The ledger header records employee, company, Accrual Advance, Salary Slip, Payroll Entry, posting date/month, total amount, linked Journal Entry and status, and detail rows. Each detail records accrual type, plan, formula, amount, expense account, liability account, and remarks. This provides an employee- and source-level history for reconciling recognized benefit amounts.
+
+### Accrual Journal Entry
+
+When `Create Journal Entry` is enabled, non-zero detail rows produce the conceptual entry:
+
+```text
+DR configured benefit expense
+CR configured employee benefit liability
+```
+
+The employee payroll cost center and Employee party are applied. The JE is inserted as Draft and submitted only when `Auto Submit Journal Entry` is enabled. The ledger stores the JE reference and Draft/Submitted state.
+
+### Cancellation behavior
+
+Salary Slip cancellation finds related accrual ledgers. A submitted linked JE is cancelled through the standard lifecycle. A submitted ledger is cancelled; a Draft ledger is deleted by the current cancellation implementation. A Cancelled process log is then recorded. Failures during individual reversal steps are logged rather than used to erase accounting history.
+
+## Salary Slip accounting
+
+Salary Slip accounting is separate from employee-benefit accrual accounting. When a company row in Salary Slip JE Settings has `Enable Slip-wise JE` selected, submitting a Salary Slip creates an employee-level Journal Entry if the slip is submitted and has no existing custom JE reference.
+
+Earnings debit exact Salary Component Cost Center Account mappings; deductions credit their mappings; net pay credits the company-rule override or the resolved payroll payable account. The employee payroll cost center is mandatory, accounts are checked for group/stock misuse, and rows carry Employee party and Payroll Entry references where available.
+
+The current implementation inserts and **submits** this JE during Salary Slip submission. Although Salary Slip JE Settings contains an `Auto Submit Journal Entry` field, the production creation function does not currently branch on that field. Administrators should treat enabled slip-wise posting as submitted accounting behavior. Cancelling the Salary Slip cancels the linked submitted JE and clears the link.
+
+When slip-wise JE is enabled for a company, the Payroll Entry override skips the standard bulk payroll accrual JE to prevent duplicate salary posting. It also provides per-slip savepoints, failure reporting, queued submission for larger batches, and an accrual-ledger completion gate. Sponsorship Settings can optionally exclude supplier-sponsored employees and validate Salary Structure Assignment/Salary Slip eligibility.
 
 ## Employer GOSI accrual
 
@@ -45,6 +198,16 @@ Draft -> Calculated -> Approved -> Synced to FnF
 ```
 
 The controller validates employee and company scope, dates, termination reason and type, optional Employee Separation, salary configuration, and active-calculation uniqueness. Unsupported or inconsistent termination reasons fail closed. Calendar service is stored as years, months, and days. Approved financial values are frozen until controlled reset.
+
+### Monthly EOS accrual versus final EOSB
+
+These are different business events:
+
+- **Monthly EOS accrual** estimates and recognizes an obligation while the employee is working. It is produced by the Employee Accrual Engine from submitted payroll.
+- **Final EOSB Calculation** determines the actual entitlement at separation from contractual wage, calendar service, and the supported termination rule.
+- **True-up and FnF** compare the final entitlement with the approved accrued EOS position. The adjustment can create an optional true-up JE, while the full `final_eos_amount` becomes the FnF payable.
+
+Keeping the estimate and final entitlement separate prevents a partial final salary or accumulated accounting provision from being mistaken for the employee's legal/contractual settlement amount.
 
 ### Contractual wage basis
 
@@ -68,7 +231,23 @@ EOSB Settings configure processing, included Salary Components, optional Journal
 
 An approved calculation can synchronize `final_eos_amount` to a matching Draft FnF. The payable retains its source DocType and document; neither accrued balance nor true-up adjustment replaces the final entitlement. Duplicate or competing sources are rejected. A read-only settlement overview exposes standard FnF rows, allocated assets, accrued EOS details, and recoverable advances without posting accounting.
 
+### Illustrative EOSB example
+
+Assume an eligible contractual monthly wage of 10,000 and four calendar years of service. Using the implemented first-five-years calculation concept, gross EOSB would be:
+
+```text
+10,000 x 0.5 x 4 = 20,000
+```
+
+The applicable supported termination reason then determines the entitlement percentage, and adjustments produce `final_eos_amount`. **This is an illustrative example only; actual entitlement follows the implemented supported reason rules and the employee's validated source data.**
+
 ## Advanced Full and Final settlement
+
+Full and Final settlement is the final financial reconciliation between company and employee:
+
+```text
+total payables - total receivables = net settlement
+```
 
 The Full and Final client extension provides:
 
@@ -88,6 +267,22 @@ The Full and Final client extension provides:
 Automation-owned rows are keyed by source DocType and source document. They record component, source, amount, account, status, and an ownership marker. Repeated builds update the same rows, remove stale automation-owned rows, reject duplicates, and preserve unrelated manual rows.
 
 Readiness checks employee/company scope, Employee Separation, payroll cost center, competing active FnF statements, approved EOSB, and pending standard asset returns. Build and Refresh never submit the FnF.
+
+In business terms, **Build** collects eligible source documents, **Review** explains readiness and current totals without mutation, and **Refresh** reconciles later source changes without duplicating an entitlement. Running Refresh repeatedly should not duplicate the same employee entitlement or recovery.
+
+Illustrative settlement:
+
+| Item | Payable | Receivable |
+|---|---:|---:|
+| Final salary | 5,000 | — |
+| EOSB | 20,000 | — |
+| Leave Encashment | 1,000 | — |
+| Employee Advance recovery | — | 3,000 |
+| Asset recovery | — | 500 |
+| **Totals** | **26,000** | **3,500** |
+| **Net settlement** | **22,500** | |
+
+This example is illustrative and does not represent production data or automatic approval.
 
 ## Final salary and Salary Withholding
 
@@ -130,6 +325,66 @@ Build and Refresh call the standard HRMS asset-discovery method. Payroll Custom 
 
 Loan discovery runs only when the optional `lending` app and Loan DocType exist. Open submitted employee loans are company-scoped and their positive outstanding balance becomes a receivable. Without Lending, Loan settlement is not applicable.
 
+## Monthly operating cycle
+
+1. HR maintains Employee, Salary Structure, Salary Structure Assignment, benefit attributes, and payroll cost center data.
+2. Payroll users prepare Payroll Entry and Salary Slips using standard HRMS.
+3. Salary Slips are submitted individually or through the custom Payroll Entry service.
+4. Enabled slip-wise salary accounting and enabled benefit accrual processing run as separate submit hooks.
+5. Accrual formulas create Employee Accrual Ledger detail for active company plans.
+6. Draft or submitted accrual JEs are created according to Accrual Settings; enabled slip-wise salary JEs are submitted by their current implementation.
+7. Finance reviews Salary Slips, employee accrual ledgers, process logs, and linked Journal Entries using standard lists and document links.
+
+The committed app has no tracked custom reporting page or scheduled accrual job. Management visibility currently comes from the tracked ledger and log DocTypes, dashboard links from Payroll Entry, standard Frappe list/report tools, EOSB settlement overview, and FnF Review response.
+
+## Employee exit cycle
+
+```text
+Employee Separation
+        -> final-period Salary Slip and withholding
+        -> EOSB Calculation and controlled approval
+        -> submitted Leave Encashment / Additional Salary
+        -> ledger-derived Employee Advance review
+        -> standard Asset return/recovery review
+        -> optional Loan review when Lending exists
+        -> Build Draft FnF
+        -> Review readiness and totals
+        -> Refresh after source changes
+        -> separately authorized FnF/accounting/payment lifecycle
+```
+
+No README step implies automatic FnF submission or payment.
+
+## Business control matrix
+
+| Control | Purpose |
+|---|---|
+| Configuration-driven accounts | Avoid employee, company, and production-account constants in runtime rules |
+| Source traceability | Link automated settlement rows to their originating DocType and document |
+| Idempotent Refresh | Prevent duplicate automated settlement rows |
+| Draft protection | Prevent Build/Refresh mutation after FnF submission |
+| Permission checks | Respect standard document access and reject Guest automation access |
+| Submit/cancel lifecycle | Preserve controlled accounting reversal paths |
+| Fail-closed validation | Stop when required sources or configuration are missing, unsafe, or ambiguous |
+| Company and employee scoping | Prevent cross-company or cross-employee source contamination |
+| Approved EOSB freeze | Prevent uncontrolled changes to approved financial values |
+| Accrual source identity | Prevent a duplicate employee/Salary Slip/plan ledger |
+
+## HR, Finance, and system responsibilities
+
+| Process | HR / Payroll responsibility | Finance responsibility | System responsibility |
+|---|---|---|---|
+| Employee and Salary Structure | Maintain valid employment dates, assignments, components, and cost center | Review financially relevant mappings | Validate scope and resolve effective records |
+| Salary Slip | Prepare, verify, withhold where appropriate, and submit | Review salary posting and payable account | Run configured submit hooks and preserve source links |
+| Accrual configuration | Supply benefit eligibility and employee attributes | Approve formulas, categories, accounts, and posting policy | Select active company plan and calculate configured rows |
+| Monthly accrual ledger | Investigate employee/source exceptions | Reconcile expense, liability, and JE status | Store header, detail, amount, account, and JE reference |
+| EOSB | Maintain separation facts and supported reason | Review entitlement, accrued position, accounts, and true-up | Calculate contractual wage/service and control lifecycle |
+| Leave Encashment | Create valid Leave Encashment and Additional Salary | Configure and review component account/payable | Validate one matching submitted source and trace it |
+| Employee Advance | Use standard advance, claim, return, and payment lifecycle | Review recoverable balance and accounting | Derive paid/claimed/returned state from ledgers |
+| Assets and optional Loans | Confirm employee assignments and source state | Decide authorized return/recovery treatment | Invoke standard asset discovery and optional Loan query |
+| Full and Final | Initiate Draft settlement and resolve HR blockers | Review payables, recoveries, and net amount | Build, Review, Refresh, scope, and deduplicate |
+| Accounting and payment | Do not bypass source lifecycle | Authorize submission, cancellation, and payment | Execute only configured/standard lifecycle actions |
+
 ## Accounting safety
 
 - Build and Refresh require write permission and mutate only Draft FnF statements; Review requires read permission and Guest access is rejected.
@@ -157,26 +412,29 @@ ERPNext and HRMS v15 installations can differ in advance-payment hook names and 
 
 The standard Payment Entry controller is not overridden. The Employee Advance extension inherits HRMS and changes only the reconciliation boundary. Standard Frappe, ERPNext, and HRMS source files are not modified.
 
-## Architecture
+## Document relationship map
 
 ```text
-Salary Structure Assignment                 Accrual configuration
-             |                                      |
-             +--> Salary Slip ----------------------+--> Accrual Ledger
-             |         |                                     |
-             |         +--> withholding                      +--> optional JE
-             |         +--> optional slip JE
-             |
-             +--> contractual components --> EOSB Calculation --> optional true-up JE
-                                                    |
-Employee Separation -------------------------------+-------------+
-Withheld Salary Slip --------------------------------------------+
-Leave Encashment + Additional Salary ----------------------------+--> Draft FnF
-Employee Advance + standard ledgers -----------------------------+     |
-Optional Loan ---------------------------------------------------+     +--> Review
-Standard HRMS Asset allocation ----------------------------------+     +--> Refresh
-                                                                       +--> separately
-                                                                            authorized lifecycle
+                         PAYROLL CUSTOM
+                               |
+              +----------------+----------------+
+              |                                 |
+        MONTHLY PAYROLL                    EMPLOYEE EXIT
+              |                                 |
+         Salary Slip                    Employee Separation
+              |                                 |
+       +------+-------+                +--------+--------+
+       |              |                |                 |
+  Salary JE       Accrual Engine      EOSB          Final Salary
+                       |                |                 |
+                 Accrual Ledger        +--------+--------+
+                       |                        |
+                  optional JE              Draft FnF
+                                                |
+                                  +-------------+-------------+
+                                  |                           |
+                               Payables                   Recoveries
+                         Salary / EOSB / Leave       Advance / Asset / Loan
 ```
 
 ## FnF settlement flow
@@ -191,15 +449,41 @@ Employee Separation
         -> separately authorized standard submission/accounting lifecycle
 ```
 
-## Configuration
+## Configuration reference
 
-- **EOSB Settings:** contractual earning components, processing, true-up controls, accounts, and remark template.
-- **Accrual Settings / Accrual Advance:** processing stages and active company component rules.
-- **Accrual Cost Center Account:** company, cost center, advance, and accrual-type account mappings.
-- **Salary Slip JE Settings:** global and company activation for slip-wise posting.
-- **Salary Component accounts:** standard company mappings required by payroll and Leave Encashment.
+| Configuration | Purpose | Important fields / relationships | Controls |
+|---|---|---|---|
+| Accrual Settings | Global accrual behavior | Enable processing, create on Salary Slip submit, create JE, auto-submit JE | Whether the engine and accounting stages run |
+| Accrual Advance | Company accrual plan | Company, active flag, component child table | Which plan applies to submitted company payroll |
+| Accrual Component | Benefit rule | Type, active flag, expression link, default accounts, GOSI fields | Category calculation and fallback posting accounts |
+| Accrual Formula | Formula master | Active flag, type metadata, `formula_expression` | Runtime expression evaluated for an accrual component |
+| Accrual Cost Center Account | Posting override | Plan, type, company, payroll cost center, expense/liability | Cost-center-specific account resolution |
+| EOSB Settings | Final benefit policy inputs and accounting | Included Salary Components, JE controls, expense/liability, remark | Contractual wage components and optional true-up |
+| EOSB Salary Component | EOSB child configuration | Salary Component, Include in EOSB | Eligible contractual earning basis |
+| Salary Slip JE Settings | Employee-level salary accounting | Company rules, party option, auto-submit metadata | Company enablement; current runtime submits enabled JEs |
+| Salary Slip JE Company Rule | Per-company activation | Company, enabled, optional credit override | Whether slip-wise JE runs and its payable override |
+| Salary Component Cost Center Account | Strict salary posting mapping | Component, company, cost center, account | Salary JE earning/deduction account |
+| Standard Salary Component Account | Standard HRMS/ERPNext mapping | Salary Component, company, account | Payroll and Leave Encashment account resolution |
+| Sponsorship Settings | Optional payroll eligibility control | Enable control, exclude supplier sponsorship | Assignment/Slip validation and Payroll Entry filtering |
 
 Validate configuration in a non-operational site before enabling automatic Journal Entry submission.
+
+## Technical architecture
+
+### Hook map and extension boundaries
+
+- `Salary Slip.before_insert` runs sponsorship validation.
+- `Salary Slip.on_submit` runs slip-wise salary JE and employee accrual processing.
+- `Salary Slip.on_cancel` runs linked salary JE cancellation and accrual cancellation.
+- `Salary Structure Assignment.validate` runs sponsorship validation.
+- `Payment Entry.on_submit` and `on_cancel` reconcile referenced Employee Advances.
+- `Payroll Entry` is overridden by `CustomPayrollEntry`; its dashboard is extended with the Employee Accrual Ledger connection.
+- `Employee Advance` is overridden by a subclass of the standard HRMS controller for the narrow ledger-compatibility boundary.
+- Full and Final Statement receives client-side Build, Review, and Refresh actions backed by whitelisted server methods.
+- Install and migrate hooks ensure custom Journal Entry voucher options and idempotently install default accrual setup.
+- No active scheduler/background schedule is registered. Payroll Entry may enqueue Salary Slip submission for larger batches.
+
+The app favors document events, subclassing, and standard APIs. It does not override Payment Entry or Full and Final server controllers and does not modify Frappe, ERPNext, or HRMS source files.
 
 ## Installation
 
