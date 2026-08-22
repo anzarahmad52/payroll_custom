@@ -331,7 +331,7 @@ Loan discovery runs only when the optional `lending` app and Loan DocType exist.
 2. Payroll users prepare Payroll Entry and Salary Slips using standard HRMS.
 3. Salary Slips are submitted individually or through the custom Payroll Entry service.
 4. Enabled slip-wise salary accounting and enabled benefit accrual processing run as separate submit hooks.
-5. Accrual formulas create Employee Accrual Ledger detail for active company plans.
+5. Accrual formulas create and submit the Employee Accrual Ledger and its detail rows for active company plans before optional accounting is created.
 6. Draft or submitted accrual JEs are created according to Accrual Settings; enabled slip-wise salary JEs are submitted by their current implementation.
 7. Finance reviews Salary Slips, employee accrual ledgers, process logs, and linked Journal Entries using standard lists and document links.
 

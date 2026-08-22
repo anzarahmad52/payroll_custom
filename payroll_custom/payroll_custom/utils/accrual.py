@@ -113,6 +113,10 @@ def create_employee_accrual_ledger(salary_slip, accrual_advance):
     ledger.total_accrual_amount = total_amount
 
     ledger.insert(ignore_permissions=True)
+    # The ledger is the business record that authorizes and explains the
+    # optional accounting entry. Complete its normal submit lifecycle before
+    # any Journal Entry can be created or submitted.
+    ledger.submit()
 
     create_accrual_journal_entry(ledger)
 
